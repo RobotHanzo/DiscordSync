@@ -1,4 +1,9 @@
 import com.gtnewhorizons.retrofuturagradle.mcp.ReobfuscatedJar
+import org.gradle.api.attributes.Bundling
+import org.gradle.api.attributes.Category
+import org.gradle.api.attributes.LibraryElements
+import org.gradle.api.attributes.Usage
+import org.gradle.api.attributes.java.TargetJvmVersion
 
 plugins {
     `java-library`
@@ -52,9 +57,18 @@ repositories {
 }
 
 // Everything in this configuration ends up (relocated) inside the final mod jar.
+// It must look like a normal runtime classpath to Gradle (RFG adds its own attributes to resolvable
+// configurations, which makes a project dependency ambiguous unless the usual ones are requested explicitly).
 val shadowImplementation: Configuration = configurations.create("shadowImplementation") {
     isCanBeConsumed = false
     isCanBeResolved = true
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+        attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL))
+        attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 8)
+    }
 }
 listOf("compileClasspath", "runtimeClasspath", "testCompileClasspath", "testRuntimeClasspath").forEach {
     configurations.named(it) { extendsFrom(shadowImplementation) }
@@ -89,4 +103,14 @@ tasks.assemble.configure {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+// Smoke testing. By default Gradle gives the server an empty stdin; these let a script talk to the console:
+//   -PserverInput=stdin         forward Gradle's own stdin (a script can then type commands with delays)
+//   -PserverInput=commands.txt  feed a file
+// runObfServer boots the real reobfuscated jar (what players actually get); runServer uses the dev classes.
+providers.gradleProperty("serverInput").orNull?.let { input ->
+    tasks.withType<JavaExec>().matching { it.name == "runServer" || it.name == "runObfServer" }.configureEach {
+        standardInput = if (input == "stdin") System.`in` else file(input).inputStream()
+    }
 }

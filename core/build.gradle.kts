@@ -9,7 +9,11 @@ description = "DiscordSync core: platform-neutral Discord bridge, config, accoun
 tasks.withType<JavaCompile>().configureEach {
     options.release.set(8)
     options.encoding = "UTF-8"
-    options.compilerArgs.addAll(listOf("-Xlint:all,-options,-processing", "-Werror"))
+    options.compilerArgs.add("-Xlint:all,-options,-processing")
+}
+// Production code must be warning-free; test code may use Mockito's generics freely.
+tasks.compileJava {
+    options.compilerArgs.add("-Werror")
 }
 
 repositories {
@@ -41,13 +45,13 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
-    // `-PtestJdk=8` runs the suite on a real Java 8 runtime (CI does this) to prove Java 8 compatibility.
-    val testJdk = providers.gradleProperty("testJdk")
-    if (testJdk.isPresent) {
-        javaLauncher.set(javaToolchains.launcherFor {
-            languageVersion.set(JavaLanguageVersion.of(testJdk.get().toInt()))
-        })
-    }
+    // Gradle itself must run on a very new JDK (RetroFuturaGradle needs 25), but servers run on 8-21, so the tests
+    // run on JDK 21 by default. `-PtestJdk=8` runs the suite on a real Java 8 runtime (CI does) to prove that
+    // the core - compiled with --release 8 - genuinely works there.
+    val testJdk = providers.gradleProperty("testJdk").orElse("21")
+    javaLauncher.set(javaToolchains.launcherFor {
+        languageVersion.set(JavaLanguageVersion.of(testJdk.get().toInt()))
+    })
     testLogging {
         events("failed", "skipped")
         showStandardStreams = false

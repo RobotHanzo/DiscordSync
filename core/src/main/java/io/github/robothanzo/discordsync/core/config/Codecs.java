@@ -193,6 +193,11 @@ public final class Codecs {
         return new ConfigOption.Codec<E>() {
             @Override
             public E fromYaml(Object raw) throws ConfigException {
+                // YAML 1.1 turns an unquoted OFF/ON/NO/YES into a boolean ("the Norway problem"), so an admin who
+                // types `whitelist-mode: off` hands us Boolean.FALSE. Read it back as the word they meant.
+                if (raw instanceof Boolean) {
+                    return parse(((Boolean) raw) ? "ON" : "OFF");
+                }
                 return parse(String.valueOf(raw));
             }
 
@@ -209,7 +214,8 @@ public final class Codecs {
 
             @Override
             public String toYaml(E value) {
-                return value.name();
+                // Quoted on purpose: a bare OFF would be read back as the boolean false by YAML 1.1 parsers.
+                return quote(value.name());
             }
 
             @Override

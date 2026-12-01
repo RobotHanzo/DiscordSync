@@ -1,0 +1,82 @@
+package io.github.robothanzo.discordsync.forge1710;
+
+import cpw.mods.fml.common.eventhandler.EventPriority;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import io.github.robothanzo.discordsync.core.DiscordSyncCore;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.stats.Achievement;
+import net.minecraft.stats.StatisticsFile;
+import net.minecraft.util.StatCollector;
+import net.minecraftforge.event.ServerChatEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.player.AchievementEvent;
+
+/**
+ * Events on Forge's main bus: chat, deaths and achievements ("advancements" before 1.12).
+ *
+ * <p>All handlers run at the lowest priority and ignore cancelled events, so a mute or anti-spam mod that cancels a
+ * chat line also keeps it out of Discord.
+ *
+ * <p>Must be {@code public}: FML generates a dispatcher class in its own package that calls these methods
+ * directly, which fails with an {@code IllegalAccessError} for package-private handlers.
+ */
+public final class ForgeEventHandler {
+
+    private final DiscordSyncCore core;
+    private final Forge1710Platform platform;
+
+    ForgeEventHandler(DiscordSyncCore core, Forge1710Platform platform) {
+        this.core = core;
+        this.platform = platform;
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onChat(ServerChatEvent event) {
+        EntityPlayerMP player = FmlEventHandler.asServerPlayer(event.player);
+        if (player != null) {
+            core.onPlayerChat(platform.wrap(player), event.message);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onDeath(LivingDeathEvent event) {
+        if (!(event.entityLiving instanceof EntityPlayerMP)) {
+            return;
+        }
+        EntityPlayerMP player = FmlEventHandler.asServerPlayer((EntityPlayerMP) event.entityLiving);
+        if (player == null) {
+            return;
+        }
+        // The same sentence vanilla is about to broadcast, e.g. "Steve was slain by Zombie".
+        String message = player.func_110142_aN().func_151521_b().getUnformattedText();
+        core.onPlayerDeath(platform.wrap(player), message);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onAchievement(AchievementEvent event) {
+        EntityPlayerMP player = event.entityPlayer instanceof EntityPlayerMP
+            ? FmlEventHandler.asServerPlayer(event.entityPlayer) : null;
+        if (player == null) {
+            return;
+        }
+        Achievement achievement = event.achievement;
+        StatisticsFile stats = player.func_147099_x();
+        // The event fires every time the trigger happens, not only the first time: announce first unlocks only,
+        // and only when the parent achievement is already unlocked (otherwise vanilla ignores it too).
+        if (stats.hasAchievementUnlocked(achievement) || !stats.canUnlockAchievement(achievement)) {
+            return;
+        }
+        core.onPlayerAdvancement(platform.wrap(player), achievement.func_150951_e().getUnformattedText(),
+            describe(achievement));
+    }
+
+    /**
+     * Achievement.getDescription() is client-only (stripped on a dedicated server), so read the translation
+     * directly. Its key follows the vanilla convention {@code <id>.desc}; mods that do not ship one get "".
+     */
+    private static String describe(Achievement achievement) {
+        String key = achievement.statId + ".desc";
+        String text = StatCollector.translateToLocal(key);
+        return text.equals(key) ? "" : text;
+    }
+}

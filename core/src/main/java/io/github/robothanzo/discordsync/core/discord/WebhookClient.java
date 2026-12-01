@@ -111,19 +111,33 @@ public final class WebhookClient {
     }
 
     static long retryAfterMillis(HttpTransport.Response response) {
+        // Discord puts the delay in the JSON body; the header is the fallback. Each is parsed on its own so a
+        // body that is not JSON (a proxy's error page, say) cannot hide a perfectly good header.
         double seconds = 1.0;
-        try {
-            JsonNode node = JSON.readTree(response.body());
-            if (node != null && node.has("retry_after")) {
-                seconds = node.get("retry_after").asDouble(1.0);
-            } else if (response.retryAfter() != null) {
-                seconds = Double.parseDouble(response.retryAfter());
+        Double fromBody = retryAfterFromBody(response.body());
+        if (fromBody != null) {
+            seconds = fromBody;
+        } else if (response.retryAfter() != null) {
+            try {
+                seconds = Double.parseDouble(response.retryAfter().trim());
+            } catch (NumberFormatException ignored) {
+                // keep the one second default
             }
-        } catch (IOException | NumberFormatException e) {
-            // fall back to one second
         }
         // Discord sometimes answers 0; always wait at least a little and never more than 30 seconds.
         return Math.max(250L, Math.min(30_000L, (long) Math.ceil(seconds * 1000)));
+    }
+
+    private static Double retryAfterFromBody(String body) {
+        try {
+            JsonNode node = JSON.readTree(body);
+            if (node != null && node.has("retry_after")) {
+                return node.get("retry_after").asDouble(1.0);
+            }
+        } catch (IOException ignored) {
+            // not JSON
+        }
+        return null;
     }
 
     static String toJson(Message message) {

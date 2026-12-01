@@ -591,6 +591,10 @@ public final class DiscordSyncCore {
 
         @Override
         public void crashed(CrashReportSummary report) {
+            // Always leave a trace in the server log, even when Discord is unreachable.
+            logger.warn("Server crash detected: " + report.description()
+                + (report.exception().isEmpty() ? "" : " (" + report.exception() + ")")
+                + (report.fileName().isEmpty() ? "" : " - see crash-reports/" + report.fileName()));
             Map<String, String> values = new HashMap<String, String>();
             values.put("description", report.description());
             values.put("exception", report.exception());
@@ -612,6 +616,8 @@ public final class DiscordSyncCore {
 
         @Override
         public void hung(long secondsWithoutTick, String mainThreadStack) {
+            logger.warn("The server has not ticked for " + secondsWithoutTick + "s (frozen?). Main thread:\n"
+                + mainThreadStack);
             Map<String, String> values = new HashMap<String, String>();
             values.put("seconds", String.valueOf(secondsWithoutTick));
             announcer.announce(EventType.HANG, values, mainThreadStack);

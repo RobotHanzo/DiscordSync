@@ -242,6 +242,52 @@ public final class McText {
         return Collections.unmodifiableList(extra);
     }
 
+    /**
+     * The text as a legacy string with section-sign formatting codes, for APIs that only take a plain string
+     * (kick screens, for example). Click and hover events cannot be expressed and are dropped.
+     */
+    public String toLegacy() {
+        StringBuilder sb = new StringBuilder();
+        appendLegacy(sb, null, false, false, false, false, false);
+        return sb.toString();
+    }
+
+    private void appendLegacy(StringBuilder sb, McColor inheritedColor, boolean inheritedBold, boolean inheritedItalic,
+                              boolean inheritedUnderlined, boolean inheritedStrike, boolean inheritedObfuscated) {
+        McColor effectiveColor = color != null ? color : inheritedColor;
+        boolean effectiveBold = bold || inheritedBold;
+        boolean effectiveItalic = italic || inheritedItalic;
+        boolean effectiveUnderlined = underlined || inheritedUnderlined;
+        boolean effectiveStrike = strikethrough || inheritedStrike;
+        boolean effectiveObfuscated = obfuscated || inheritedObfuscated;
+        if (!text.isEmpty()) {
+            sb.append("§r");
+            if (effectiveColor != null) {
+                sb.append('§').append(effectiveColor.code());
+            }
+            if (effectiveBold) {
+                sb.append("§l");
+            }
+            if (effectiveItalic) {
+                sb.append("§o");
+            }
+            if (effectiveUnderlined) {
+                sb.append("§n");
+            }
+            if (effectiveStrike) {
+                sb.append("§m");
+            }
+            if (effectiveObfuscated) {
+                sb.append("§k");
+            }
+            sb.append(text);
+        }
+        for (McText child : extra) {
+            child.appendLegacy(sb, effectiveColor, effectiveBold, effectiveItalic, effectiveUnderlined,
+                effectiveStrike, effectiveObfuscated);
+        }
+    }
+
     /** The text with every formatting stripped, suitable for consoles and logs. */
     public String toPlain() {
         StringBuilder sb = new StringBuilder();

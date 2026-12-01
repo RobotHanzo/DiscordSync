@@ -165,6 +165,9 @@ public final class ConfigMenu {
             line.append(valueText).append(" ")
                 .append(button("[edit]", McColor.AQUA, null, "Click to edit " + path)
                     .onClickSuggest(BASE + " set " + path + " " + prefill));
+            if (cfg.isOverridden(option)) {
+                line.append(" ").append(McText.of("(set by environment variable)").color(McColor.GOLD));
+            }
             if (option.defaultValue() instanceof List) {
                 line.append(" ").append(button("[+]", McColor.GREEN, null, "Add an entry")
                     .onClickSuggest(BASE + " add " + path + " "));

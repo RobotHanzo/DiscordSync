@@ -31,6 +31,8 @@ tasks.matching { it.name == 'shadowJar' }.configureEach { shadow ->
     shadow.exclude('META-INF/maven/**', 'META-INF/proguard/**', 'META-INF/*.kotlin_module',
         'META-INF/LICENSE*', 'META-INF/NOTICE*')
 
-    // Relocates SLF4J's ServiceLoader registration together with our logging provider.
+    // Relocates SLF4J's ServiceLoader registration together with our logging provider. INCLUDE is required:
+    // with the default EXCLUDE, duplicate service files are dropped before the merger ever sees them.
+    shadow.duplicatesStrategy = DuplicatesStrategy.INCLUDE
     shadow.mergeServiceFiles()
 }
