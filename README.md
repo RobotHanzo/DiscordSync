@@ -1,7 +1,23 @@
-# DiscordSync
+<h1 align="center">
+  <img src="assets/branding/banner.png" alt="DiscordSync: Minecraft ↔ Discord" width="100%">
+</h1>
 
-[![CI](https://github.com/RobotHanzo/DiscordSync/actions/workflows/ci.yml/badge.svg)](https://github.com/RobotHanzo/DiscordSync/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/RobotHanzo/DiscordSync?include_prereleases)](https://github.com/RobotHanzo/DiscordSync/releases)
+<p align="center">
+  <a href="https://github.com/RobotHanzo/DiscordSync/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/RobotHanzo/DiscordSync/ci.yml?branch=main&label=CI&style=flat-square"></a>
+  <a href="https://github.com/RobotHanzo/DiscordSync/releases"><img alt="Release" src="https://img.shields.io/github/v/release/RobotHanzo/DiscordSync?include_prereleases&color=5865f2&style=flat-square"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-5cae3f?style=flat-square"></a>
+  <img alt="Minecraft 1.7.10" src="https://img.shields.io/badge/Minecraft-1.7.10-5cae3f?style=flat-square">
+  <img alt="Java 8+" src="https://img.shields.io/badge/Java-8%2B-5865f2?style=flat-square">
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#commands">Commands</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#troubleshooting">Troubleshooting</a> ·
+  <a href="https://github.com/RobotHanzo/DiscordSync/releases">Download</a>
+</p>
 
 A **server-side** Minecraft mod that syncs chat with a Discord channel, shows live server status on the bot,
 links Minecraft and Discord accounts (optionally as a whitelist) and tells Discord when the server crashes or
@@ -182,6 +198,7 @@ core/            platform-neutral logic (Java 8 bytecode): config, JDA gateway, 
 forge-1.7.10/    Forge 1.7.10 adapter (RetroFuturaGradle): wires Forge events/commands to the core, shades + reobfuscates
 gradle/          shared shading script (relocates third-party libraries so they can't clash with other mods)
 scripts/         smoke test (boots a real server), jar verifier
+assets/branding/ logo, icon and banner (SVG + PNG) and the script that generates them
 .github/         CI, release automation and platforms.json (the list of platforms)
 ```
 
@@ -208,6 +225,22 @@ Gradle runs on **JDK 25** (RetroFuturaGradle requires it); the mod is compiled f
 python scripts/verify-jar.py <jar> --version <v>   # packaging checks
 scripts/smoke-test.sh                    # boot a real server with the reobfuscated jar and drive it
 ```
+
+### Brand assets
+
+<img src="assets/branding/logo.png" alt="DiscordSync logo" width="96" align="right">
+
+The logo, icon and banner live in [`assets/branding/`](assets/branding). They are pixel art generated from a single
+script, so the SVG and PNG versions always match:
+
+| File | Size | Use |
+|---|---|---|
+| `banner.svg` / `banner.png` | 1280×640 | README header, GitHub social preview, Modrinth / CurseForge gallery |
+| `icon.svg` / `icon.png` | 512×512 | Modrinth / CurseForge project icon |
+| `logo.svg` / `logo.png` | 512×512, transparent | The mark on its own |
+
+To change the look, edit the palette or geometry in `assets/branding/generate.py` and run
+`python assets/branding/generate.py` (the PNGs need `pip install pillow`; the SVGs need nothing).
 
 ### Releasing
 
