@@ -1,6 +1,7 @@
 package dev.robothanzo.discordsync.forge.v1_7_10.item.tooltip;
 
 import dev.robothanzo.discordsync.core.platform.PlatformLogger;
+import dev.robothanzo.discordsync.forge.v1_7_10.item.ghost.Ghost;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -20,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * that method from most of them.
  *
  * <p>Two ways to get them. When the mod left the method callable it is called directly. When it marked the method
- * client-only (most mods do), FML deleted it from the loaded class, and {@link GhostItems} rebuilds the item's classes
+ * client-only (most mods do), FML deleted it from the loaded class, and {@link Ghost} rebuilds the item's classes
  * from the mod's jar to call it. A tooltip that really needs the client (a key being held, the GUI) stops with an
  * error part way: what it had added by then is kept, and the failure is mentioned once in the log.
  */
@@ -38,12 +39,14 @@ public final class ModTooltips {
     private static final Map<Class<?>, Optional<Source>> DIRECT = new ConcurrentHashMap<Class<?>, Optional<Source>>();
     private static final Map<Class<?>, Optional<Source>> RECOVERED = new ConcurrentHashMap<Class<?>, Optional<Source>>();
     private static final Set<Class<?>> REPORTED = ConcurrentHashMap.newKeySet();
+    /** Why a rebuilt copy of an item's classes could not be made, for the log. */
+    private static final Map<Class<?>, String> COPY_FAILED = new ConcurrentHashMap<Class<?>, String>();
 
     private ModTooltips() {
     }
 
     /**
-     * @param recover whether to rebuild methods the game removed (see {@link GhostItems}), or only call what is there
+     * @param recover whether to rebuild methods the game removed (see {@link Ghost}), or only call what is there
      */
     static List<String> lines(Item item, ItemStack stack, EntityPlayer player, boolean recover, PlatformLogger logger) {
         List<Object> lines = new ArrayList<Object>();
@@ -57,7 +60,22 @@ public final class ModTooltips {
         if (source.isPresent()) {
             try {
                 source.get().addTo(item, stack, player, lines);
-            } catch (Exception | LinkageError | StackOverflowError e) {
+            } catch (LinkageError e) {
+                // The real method links to something a server has lost (the game's own empty addInformation, say).
+                // The rebuilt copy has those calls taken out, so it gets a go before the lines are given up.
+                lines.clear();
+                Optional<Source> ghost = recover ? ghostSource(type) : Optional.<Source>empty();
+                if (ghost.isPresent() && ghost.get() != source.get()) {
+                    cache.put(type, ghost);
+                    try {
+                        ghost.get().addTo(item, stack, player, lines);
+                    } catch (Throwable again) {
+                        report(type, "its tooltip needs something a server does not have", again, logger);
+                    }
+                } else {
+                    report(type, "its tooltip needs something a server does not have", e, logger);
+                }
+            } catch (Exception | StackOverflowError e) {
                 report(type, "its tooltip needs something a server does not have", e, logger);
             } catch (Throwable e) {
                 report(type, "its tooltip failed", e, logger);
@@ -71,7 +89,9 @@ public final class ModTooltips {
     }
 
     private static void report(Class<?> type, String why, Throwable error, PlatformLogger logger) {
-        String message = "Some extra tooltip lines of " + type.getName() + " could not be read (" + why + ": " + error + ")";
+        String copy = COPY_FAILED.get(type);
+        String message = "Some extra tooltip lines of " + type.getName() + " could not be read (" + why + ": " + error
+            + (copy == null ? "" : "; the rebuilt copy could not be made either: " + copy) + ")";
         if (REPORTED.add(type)) {
             logger.info(message + ". This is mentioned once; set items.mod-tooltips to false to stop trying.");
         } else {
@@ -79,16 +99,38 @@ public final class ModTooltips {
         }
     }
 
+    /** A source that runs the item's tooltip method on a rebuilt copy of its classes, when that can be made. */
+    private static Optional<Source> ghostSource(Class<?> type) {
+        try {
+            final Ghost ghost = Ghost.of(type);
+            final MethodHandle method = ghost == null ? null : ghost.method(TYPE, Ghost.TOOLTIP_NAMES);
+            if (method == null) {
+                return Optional.empty();
+            }
+            return Optional.<Source>of(new Source() {
+                @Override
+                public void addTo(Item item, ItemStack stack, EntityPlayer player, List<Object> lines) throws Throwable {
+                    method.invokeWithArguments(ghost.instance(item), stack, player, lines, Boolean.FALSE);
+                }
+            });
+        } catch (Throwable e) {
+            COPY_FAILED.put(type, String.valueOf(e));
+            return Optional.empty();
+        }
+    }
+
     private static Optional<Source> create(Class<?> type, boolean recover, PlatformLogger logger) {
         try {
             if (recover) {
-                final GhostItems.Plan plan = GhostItems.plan(type);
-                if (plan != null) {
+                final Ghost ghost = Ghost.of(type);
+                final MethodHandle method = ghost == null || !ghost.removedTooltip() ? null
+                    : ghost.method(TYPE, Ghost.TOOLTIP_NAMES);
+                if (method != null) {
                     return Optional.<Source>of(new Source() {
                         @Override
                         public void addTo(Item item, ItemStack stack, EntityPlayer player, List<Object> lines)
                             throws Throwable {
-                            plan.addTo(item, stack, player, lines);
+                            method.invokeWithArguments(ghost.instance(item), stack, player, lines, Boolean.FALSE);
                         }
                     });
                 }

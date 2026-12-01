@@ -36,28 +36,29 @@ public final class Forge1710Items implements ItemSupport {
         if (!(player instanceof ForgePlayer)) {
             return Optional.empty();
         }
-        return heldItem(((ForgePlayer) player).handle(), true);
+        return heldItem(((ForgePlayer) player).handle(), true, true);
     }
 
     /**
      * Server thread only.
      *
      * @param modLines whether to include the lines mods add to their items (see {@link ModTooltips})
+     * @param modIcons whether to run the mods' own icon code to find their textures (see {@link IconReplay})
      */
-    public Optional<ItemSnapshot> heldItem(EntityPlayerMP player, boolean modLines) {
+    public Optional<ItemSnapshot> heldItem(EntityPlayerMP player, boolean modLines, boolean modIcons) {
         ItemStack stack = player.getHeldItem();
         if (stack == null || stack.getItem() == null || stack.stackSize <= 0) {
             return Optional.empty();
         }
         try {
-            return Optional.of(snapshot(player, stack, modLines));
+            return Optional.of(snapshot(player, stack, modLines, modIcons));
         } catch (RuntimeException e) {
             logger.warn("Could not read " + stack.getItem().getClass().getName() + " for chat: " + e);
             return Optional.empty();
         }
     }
 
-    ItemSnapshot snapshot(EntityPlayerMP player, ItemStack stack, boolean modLines) {
+    ItemSnapshot snapshot(EntityPlayerMP player, ItemStack stack, boolean modLines, boolean modIcons) {
         Item item = stack.getItem();
         Object registry = Item.itemRegistry.getNameForObject(item);
         String id = registry == null ? item.getClass().getName() : registry.toString();
@@ -72,7 +73,7 @@ public final class Forge1710Items implements ItemSupport {
         ItemSnapshot.Builder builder = ItemSnapshot.builder(id, plainName(stack, id))
             .count(stack.stackSize)
             .rarityColor(rarity)
-            .icon(ItemIcons.resolve(stack))
+            .icon(ItemIcons.resolve(stack, modIcons))
             .glint(hasGlint(stack, item))
             .modName(ModNames.displayName(id))
             .hoverPayload(stack.writeToNBT(new NBTTagCompound()).toString());

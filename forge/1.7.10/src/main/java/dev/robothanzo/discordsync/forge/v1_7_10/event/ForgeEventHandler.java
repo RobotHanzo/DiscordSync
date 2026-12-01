@@ -69,7 +69,8 @@ public final class ForgeEventHandler {
         if (token.isEmpty() || !ItemToken.contains(event.message, token)) {
             return null;
         }
-        Optional<ItemSnapshot> held = platform.items().heldItem(player, config.get(Options.ITEMS_MOD_TOOLTIPS));
+        Optional<ItemSnapshot> held = platform.items().heldItem(player, config.get(Options.ITEMS_MOD_TOOLTIPS),
+            config.get(Options.ITEMS_MOD_ICONS));
         if (!held.isPresent()) {
             return null;
         }

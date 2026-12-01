@@ -168,15 +168,23 @@ A player holding something types `[item]` anywhere in a chat line (the token is 
 * **Modded items** are supported and name the mod they come from: the tooltip ends with the **name of the mod** that
   added the item, in blue italics like NEI, Waila and Jade show it (`items.show-mod-name`). Vanilla items have no such
   line.
-  * **Textures** come from the mod's own jar. DiscordSync lists what is inside it and looks the picture up there, so
-    it does not matter that a mod id (`TConstruct`) and its asset folder (`tinker`) differ, or that capitals differ.
-    Items whose picture the mod builds itself at run time (a tool put together from parts, a GregTech meta item) have
-    no fixed texture a server can know; they are shown without an icon, and the tooltip is still drawn.
+  * **Textures** come from the mod's own jar, found the way the game finds them. DiscordSync runs the mod's own
+    icon code (its `registerIcons` and the methods the inventory renderer calls) on a rebuilt copy of its classes
+    against a recording stand-in for the client's icon register, so every **sub-type** (damage value), every **side**
+    of a block, every layer and tint of a multi-layer item is exactly what a client would draw. Where a mod keeps its
+    textures in a helper of its own the icon code is read directly: **GregTech** (and GT++ and BartWorks, which build
+    on its items) material icons with their color and overlay, and **Tinkers' Construct** tools, drawn from their parts
+    (handle, head, accessory) in the material of each. A mod id that differs from its asset folder (`TConstruct` and
+    `tinker`) or from it only in capitals does not matter. What cannot be worked out is shown without an icon, and the
+    tooltip is still drawn.
   * **Tooltip lines** the mod adds (tool stats, energy, hints) are included. A server cannot normally run that code:
-    mods mark it client-only and the game deletes it. DiscordSync rebuilds the item's classes from the mod's jar
-    (without running anything in them again) and asks them for the lines. A line that really needs a client, such as
-    one that depends on a held key, cannot be shown; what the mod added before it is kept, and the first failure is
-    mentioned in the log. Set `items.mod-tooltips: false` to skip all of this.
+    mods mark it client-only and the game deletes it. DiscordSync rebuilds the item's classes from the mod's jar and
+    asks them for the lines. A server has no keyboard, so shift and control count as not held (the compact tooltip a
+    player sees by default). A line that really needs a client, such as one that draws on the GUI, cannot be shown; what
+    the mod added before it is kept, and the first failure is mentioned in the log.
+  * Both rebuild the mod's classes from its jar and run their icon and tooltip code, never the mod's startup code.
+    `items.mod-icons` and `items.mod-tooltips` (both on by default) turn the two off, falling back to guessing the
+    texture from the item's names and to no extra lines.
 
 The pictures are made from Minecraft's real textures and font, which a server does not have. By default DiscordSync
 downloads the official client jar for your Minecraft version **once** from Mojang's launcher servers (the same file the

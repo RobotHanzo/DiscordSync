@@ -172,6 +172,10 @@ public final class Options {
     public static final ConfigOption<Boolean> ITEMS_SHOW_MOD = opt("items.show-mod-name", Codecs.BOOLEAN, true,
         "Add the name of the mod an item comes from as the last line of its description (in blue italics, like\n"
             + "NEI, Waila and Jade do). Vanilla items have no such line.");
+    public static final ConfigOption<Boolean> ITEMS_MOD_ICONS = opt("items.mod-icons", Codecs.BOOLEAN, true,
+        "Work out the pictures of modded items by running the mods' own icon code (on a rebuilt copy of their classes),\n"
+            + "which gives the right texture for every sub-type, block side and layer. Turn this off to fall back to guessing\n"
+            + "texture file names from the item's name, or if a mod's item misbehaves when it is shared.");
     public static final ConfigOption<Boolean> ITEMS_MOD_TOOLTIPS = opt("items.mod-tooltips", Codecs.BOOLEAN, true,
         "Include the extra lines mods add to their own items' descriptions (tool stats, energy, hints...). The game\n"
             + "removes most of that code from a server, so DiscordSync rebuilds it from the mod's jar to ask it. A line\n"

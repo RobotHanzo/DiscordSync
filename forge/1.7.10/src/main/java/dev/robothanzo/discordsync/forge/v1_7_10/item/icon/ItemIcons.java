@@ -86,7 +86,11 @@ public final class ItemIcons {
 
     // ------------------------------------------------------------------ entry point
 
-    public static IconSpec resolve(ItemStack stack) {
+    /**
+     * @param modIcons whether a modded item's own icon code may be run (see {@link IconReplay}); when not, its
+     *                 texture is guessed from its names
+     */
+    public static IconSpec resolve(ItemStack stack, boolean modIcons) {
         Item item = stack.getItem();
         Object registryName = Item.itemRegistry.getNameForObject(item);
         if (registryName == null) {
@@ -97,9 +101,9 @@ public final class ItemIcons {
         Block block = Block.getBlockFromItem(item);
         try {
             if (block != null && block != Blocks.air) {
-                return block(block, registry, meta, textures(block.getClass(), registry));
+                return block(block, registry, meta, textures(block.getClass(), registry), modIcons);
             }
-            return item(item, stack, registry, meta, textures(item.getClass(), registry));
+            return item(item, stack, registry, meta, textures(item.getClass(), registry), modIcons);
         } catch (RuntimeException e) {
             return IconSpec.none(); // a mod's item that misbehaves must never stop the message
         }
@@ -108,7 +112,7 @@ public final class ItemIcons {
     // ------------------------------------------------------------------ items
 
     private static IconSpec item(Item item, ItemStack stack, String registry, int meta,
-                                 List<ModTextures.Root> textures) {
+                                 List<ModTextures.Root> textures, boolean modIcons) {
         boolean vanilla = ModNames.namespace(registry).equals("minecraft");
         String name = ModNames.path(registry);
         if (vanilla) {
@@ -145,7 +149,20 @@ public final class ItemIcons {
             String icon = iconName(item);
             return leather(stack, icon != null ? icon : name);
         }
-        return sprite(Layer.of(itemCandidates(registry, iconName(item), item.getUnlocalizedName(), textures)));
+        Layer guess = Layer.of(itemCandidates(registry, iconName(item), item.getUnlocalizedName(), textures));
+        if (!vanilla && modIcons && TinkersIcons.isTool(item)) {
+            IconSpec tool = TinkersIcons.tool(item, stack, textures);
+            if (tool != null) {
+                return tool;
+            }
+        }
+        if (!vanilla && modIcons) {
+            IconSpec replayed = IconReplay.item(item, stack, ModTextures.homes(ModNames.namespace(registry)), textures);
+            if (replayed != null) {
+                return withGuesses(replayed, sprite(guess));
+            }
+        }
+        return sprite(guess);
     }
 
     private static IconSpec potion(Item item, ItemStack stack, int meta) {
@@ -183,7 +200,8 @@ public final class ItemIcons {
 
     // ------------------------------------------------------------------ blocks
 
-    private static IconSpec block(Block block, String registry, int meta, List<ModTextures.Root> textures) {
+    private static IconSpec block(Block block, String registry, int meta, List<ModTextures.Root> textures,
+                                  boolean modIcons) {
         if (ModNames.namespace(registry).equals("minecraft")) {
             IconSpec known = vanillaBlock(ModNames.path(registry), meta);
             if (known != null) {
@@ -193,15 +211,23 @@ public final class ItemIcons {
         String texture = textureName(block);
         List<String> raws = rawBlockNames(registry, texture, block.getUnlocalizedName());
         List<String> bases = blockBases(registry, raws);
-        if (FLAT_RENDER_TYPES.contains(block.getRenderType())) {
-            return sprite(Layer.of(withSuffix(bases, textures, registry, raws, "")));
+        boolean flat = FLAT_RENDER_TYPES.contains(block.getRenderType());
+        IconSpec guess;
+        if (flat) {
+            guess = sprite(Layer.of(withSuffix(bases, textures, registry, raws, "")));
+        } else {
+            // In the inventory the left face is the one towards the south (where machines have their front) and the
+            // right face the one towards the east.
+            guess = IconSpec.cube(
+                Collections.singletonList(Layer.of(withSuffix(bases, textures, registry, raws, "_top", ""))),
+                Collections.singletonList(Layer.of(withSuffix(bases, textures, registry, raws, "_front", "_front_off",
+                    "_face_off", "_side", ""))),
+                Collections.singletonList(Layer.of(withSuffix(bases, textures, registry, raws, "_side", ""))),
+                1.0);
         }
-        return IconSpec.cube(
-            Collections.singletonList(Layer.of(withSuffix(bases, textures, registry, raws, "_top", ""))),
-            Collections.singletonList(Layer.of(withSuffix(bases, textures, registry, raws, "_side", ""))),
-            Collections.singletonList(Layer.of(withSuffix(bases, textures, registry, raws, "_front", "_front_off",
-                "_face_off", "_side", ""))),
-            1.0);
+        IconSpec replayed = !modIcons || ModNames.namespace(registry).equals("minecraft") && !(block instanceof net.minecraft.block.BlockStairs) ? null
+            : IconReplay.block(block, meta, !flat, ModTextures.homes(ModNames.namespace(registry)), textures);
+        return replayed == null ? guess : withGuesses(replayed, guess);
     }
 
     /** Vanilla blocks that do not follow the plain "one texture named after the block" rule; null for the others. */
@@ -299,14 +325,14 @@ public final class ItemIcons {
                 return all("planks_" + at(WOOD, meta & 7), name.startsWith("double") ? 1.0 : 0.5);
             case "furnace":
             case "lit_furnace":
-                return cube(face(b("furnace_top")), face(b("furnace_side")), face(b("furnace_front_off")), 1.0);
+                return cube(face(b("furnace_top")), face(b("furnace_front_off")), face(b("furnace_side")), 1.0);
             case "dispenser":
             case "dropper":
-                return cube(face(b("furnace_top")), face(b("furnace_side")), face(b(name + "_front_horizontal")), 1.0);
+                return cube(face(b("furnace_top")), face(b(name + "_front_horizontal")), face(b("furnace_side")), 1.0);
             case "bookshelf":
                 return cube(face(b("planks_oak")), face(b("bookshelf")), face(b("bookshelf")), 1.0);
             case "lit_pumpkin":
-                return cube(face(b("pumpkin_top")), face(b("pumpkin_side")), face(b("pumpkin_face_on")), 1.0);
+                return cube(face(b("pumpkin_top")), face(b("pumpkin_face_on")), face(b("pumpkin_side")), 1.0);
             case "piston":
             case "sticky_piston":
                 return cube(face(b(name.equals("piston") ? "piston_top_normal" : "piston_top_sticky")),
@@ -373,13 +399,43 @@ public final class ItemIcons {
         }
     }
 
+    // ------------------------------------------------------------------ replay plus guesses
+
+    /**
+     * The replayed picture with the guessed texture names behind each of its single layers, so that a name the replay
+     * got but no file has still falls back to what the registry name suggests.
+     */
+    private static IconSpec withGuesses(IconSpec replayed, IconSpec guess) {
+        if (replayed.kind() != guess.kind()) {
+            return replayed;
+        }
+        List<List<Layer>> replayedFaces = replayed.faces();
+        List<List<Layer>> guessFaces = guess.faces();
+        List<List<Layer>> merged = new ArrayList<List<Layer>>();
+        for (int i = 0; i < replayedFaces.size(); i++) {
+            List<Layer> layers = replayedFaces.get(i);
+            if (layers.size() == 1 && guessFaces.get(i).size() == 1) {
+                Layer base = layers.get(0);
+                Set<String> names = new LinkedHashSet<String>(base.candidates());
+                names.addAll(guessFaces.get(i).get(0).candidates());
+                String[] all = names.toArray(new String[0]);
+                layers = Collections.singletonList(base.tint() < 0 ? Layer.of(all) : Layer.tinted(base.tint(), all));
+            }
+            merged.add(layers);
+        }
+        if (replayed.kind() == IconSpec.Kind.SPRITE) {
+            return IconSpec.sprite(merged.get(0).toArray(new Layer[0]));
+        }
+        return IconSpec.cube(merged.get(0), merged.get(1), merged.get(2), guess.cubeHeight());
+    }
+
     // ------------------------------------------------------------------ naming helpers
 
-    private static String iconName(Item item) {
+    static String iconName(Item item) {
         return readString(ITEM_ICON_NAME, item);
     }
 
-    private static String textureName(Block block) {
+    static String textureName(Block block) {
         return readString(BLOCK_TEXTURE_NAME, block);
     }
 

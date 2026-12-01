@@ -103,8 +103,9 @@ class ItemIconsTableTest {
 
     @Test
     void blocksWithSpecialFacesGetThem() {
-        assertThat(describe(block("furnace", 0))).isEqualTo("minecraft:blocks/furnace_top minecraft:blocks/furnace_side "
-            + "minecraft:blocks/furnace_front_off");
+        // the game forces metadata 3 for a furnace in the inventory, so its front is the face towards the south: the left one
+        assertThat(describe(block("furnace", 0))).isEqualTo("minecraft:blocks/furnace_top minecraft:blocks/furnace_front_off "
+            + "minecraft:blocks/furnace_side");
         assertThat(describe(block("quartz_block", 2))).contains("quartz_block_lines_top").contains("quartz_block_lines");
         assertThat(describe(block("sandstone", 1))).contains("sandstone_carved").contains("sandstone_top");
         assertThat(describe(block("dirt", 2))).contains("dirt_podzol_top");
