@@ -39,7 +39,7 @@ dependencies {
     testImplementation("org.mockito:mockito-junit-jupiter:4.11.0")
     testImplementation("org.assertj:assertj-core:3.27.3")
     // Newer byte-buddy than Mockito 4 ships with, so it understands recent JDKs.
-    testImplementation("net.bytebuddy:byte-buddy:1.17.5")
+    testImplementation("net.bytebuddy:byte-buddy:1.18.17")
     testImplementation("net.bytebuddy:byte-buddy-agent:1.17.5")
 }
 
