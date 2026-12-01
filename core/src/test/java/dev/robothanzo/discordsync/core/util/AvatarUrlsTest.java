@@ -18,7 +18,7 @@ class AvatarUrlsTest {
     @Test
     void identifierIsTheUuidForRealAccounts() {
         assertThat(AvatarUrls.resolve("https://mc-heads.net/avatar/{identifier}/128", PREMIUM, "Notch"))
-            .isEqualTo("https://mc-heads.net/avatar/069a79f4-44e9-4726-a5be-fca90e38aaf5/128");
+            .isEqualTo("https://mc-heads.net/avatar/069a79f444e94726a5befca90e38aaf5/128");
     }
 
     @Test
@@ -40,7 +40,7 @@ class AvatarUrlsTest {
         String url = AvatarUrls.resolve("{uuid}|{uuid-nodash}|{name}|{identifier}", PREMIUM, "Notch");
 
         assertThat(url).isEqualTo("069a79f4-44e9-4726-a5be-fca90e38aaf5|069a79f444e94726a5befca90e38aaf5|Notch|"
-            + "069a79f4-44e9-4726-a5be-fca90e38aaf5");
+            + "069a79f444e94726a5befca90e38aaf5");
     }
 
     @Test

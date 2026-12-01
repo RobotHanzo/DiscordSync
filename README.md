@@ -119,8 +119,8 @@ With `webhook.enabled` (default) chat is sent through a webhook so each message 
 Leave `webhook.url` empty and the bot finds or creates a webhook named `DiscordSync` in the chat channel
 (needs *Manage Webhooks*), or paste a webhook URL yourself.
 
-`webhook.avatar-url` is a template: `{uuid}`, `{uuid-nodash}`, `{name}`, `{identifier}`. `{identifier}` is the UUID for
-real accounts and the **name for offline-mode players** (their UUID is derived from the name, so skin services can't
+`webhook.avatar-url` is a template: `{uuid}`, `{uuid-nodash}`, `{name}`, `{identifier}`. `{identifier}` is the UUID (without
+dashes) for real accounts and the **name for offline-mode players** (their UUID is derived from the name, so skin services can't
 resolve it). Services that were responding when this was written (December 2026):
 
 | Service | Template | Notes |

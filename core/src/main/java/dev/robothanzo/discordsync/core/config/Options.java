@@ -146,7 +146,7 @@ public final class Options {
     public static final ConfigOption<String> WEBHOOK_AVATAR = opt("webhook.avatar-url", Codecs.STRING,
         "https://mc-heads.net/avatar/{identifier}/128",
         "Where the player's head comes from. Placeholders: {uuid} {uuid-nodash} {name} {identifier}\n"
-            + "{identifier} is the UUID for real accounts and the name for offline-mode players.\n"
+            + "{identifier} is the UUID (no dashes) for real accounts and the name for offline-mode players.\n"
             + "Alternatives: https://crafatar.com/avatars/{uuid}?overlay  |  https://minotar.net/helm/{name}/128.png\n"
             + "             https://api.mineatar.io/face/{uuid-nodash}?scale=16");
     public static final ConfigOption<String> WEBHOOK_USERNAME = opt("webhook.username-format", Codecs.STRING, "{player}",
