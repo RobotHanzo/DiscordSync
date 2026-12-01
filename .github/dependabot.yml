@@ -1,0 +1,18 @@
+version: 2
+updates:
+  # Keep the workflow actions current (they handle the release tokens).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+
+  # Keep JDA and the other libraries current. Updates arrive as pull requests that must pass the full CI,
+  # including the real-server smoke test, before they can be merged.
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

@@ -1,0 +1,34 @@
+# One console command per line, typed into a real Forge 1.7.10 server by smoke-test.sh.
+# "sleep N" pauses N seconds instead of typing anything. Lines starting with # are ignored.
+
+# help, the issue tracker link (both spellings) and the status summary
+discord
+discord help
+discord bugs
+discord bug
+discord status
+
+# the interactive config menu: browse, edit, validate, reset, edit lists
+discord config
+discord config presence
+discord config set presence.text {online} of {max} players
+discord config set general.admin-op-level 9
+discord config set chat.max-length 100
+discord config get chat.max-length
+discord config reset presence.text
+discord config add discord.admin-role-ids 123456789012345678
+discord config remove discord.admin-role-ids 123456789012345678
+
+# the enum values must survive being written to the file and read back by a reload
+discord config set linking.whitelist-mode linked
+discord config set linking.whitelist-mode off
+
+# linking commands from the console
+discord whois Nobody
+discord link
+discord nonsense
+
+# reload re-reads the file and restarts the Discord connection (a fake token is rejected by Discord within seconds)
+discord reload
+sleep 8
+list

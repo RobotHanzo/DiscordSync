@@ -1,0 +1,13 @@
+[
+  {
+    "id": "forge-1.7.10",
+    "name": "Forge 1.7.10",
+    "module": "forge-1.7.10",
+    "loader": "forge",
+    "game_versions": "1.7.10",
+    "java": "Java 8",
+    "environment": "server",
+    "verify": "--require-class dev/robothanzo/discordsync/forge1710/DiscordSyncMod.class --srg dev/robothanzo/discordsync/forge1710/Forge1710Platform.class=tickTimeArray --srg dev/robothanzo/discordsync/forge1710/Forge1710Platform.class=playerEntityList",
+    "smoke": "scripts/smoke-test.sh"
+  }
+]

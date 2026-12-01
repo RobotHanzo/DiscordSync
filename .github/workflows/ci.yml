@@ -1,0 +1,189 @@
+name: CI
+
+# Builds and tests every platform listed in .github/platforms.json. The release workflow reuses this one
+# (workflow_call), so a release publishes exactly the jars that passed these checks.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'LICENSE', '.github/dependabot.yml']
+  pull_request:
+    paths-ignore: ['**.md', 'LICENSE', '.github/dependabot.yml']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Release version (a leading "v" is stripped). Empty builds a development version.'
+        type: string
+        required: false
+        default: ''
+    outputs:
+      platforms:
+        description: 'The contents of .github/platforms.json'
+        value: ${{ jobs.prepare.outputs.platforms }}
+      version:
+        value: ${{ jobs.prepare.outputs.version }}
+      version_type:
+        value: ${{ jobs.prepare.outputs.version_type }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # never cancel a release's checks half way
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  # Gradle needs JDK 25 (RetroFuturaGradle); the mod is compiled for Java 8 and tested on 8 and 21.
+  GRADLE_JDK_LIST: |
+    8
+    21
+    25
+
+jobs:
+  prepare:
+    name: Prepare
+    runs-on: ubuntu-latest
+    outputs:
+      platforms: ${{ steps.platforms.outputs.all }}
+      smoke: ${{ steps.platforms.outputs.smoke }}
+      version: ${{ steps.version.outputs.version }}
+      version_type: ${{ steps.version.outputs.type }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the platform list
+        id: platforms
+        run: |
+          echo "all=$(jq -c '.' .github/platforms.json)" >> "$GITHUB_OUTPUT"
+          echo "smoke=$(jq -c '[.[] | select((.smoke // "") != "")]' .github/platforms.json)" >> "$GITHUB_OUTPUT"
+      - name: Work out the version
+        id: version
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          base="$(sed -n 's/^version=//p' gradle.properties | head -n1)"
+          if [ -n "$REQUESTED" ]; then
+            version="${REQUESTED#v}"
+          else
+            version="${base}-dev.${GITHUB_RUN_NUMBER}"
+          fi
+          case "$version" in
+            *alpha*) type=alpha ;;
+            *beta*|*rc*) type=beta ;;
+            *) type=release ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "type=$type" >> "$GITHUB_OUTPUT"
+          echo "Building version $version ($type)"
+
+  wrapper:
+    name: Validate the Gradle wrapper
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: gradle/actions/wrapper-validation@v6
+
+  core:
+    name: Core tests (Java ${{ matrix.jdk }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The core is compiled for Java 8 and 1.7.10 servers mostly run Java 8, so prove it on a real Java 8.
+        jdk: [8, 21]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.GRADLE_JDK_LIST }}
+      - name: Let Gradle find the extra JDKs
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_21_X64" >> ~/.gradle/gradle.properties
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Test the core on Java ${{ matrix.jdk }}
+        run: ./gradlew :core:test -PtestJdk=${{ matrix.jdk }} --stacktrace
+      - name: Keep the test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: core-test-report-java${{ matrix.jdk }}
+          path: core/build/reports/tests/test
+          retention-days: 7
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.prepare.outputs.platforms) }}
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.GRADLE_JDK_LIST }}
+      - name: Let Gradle find the extra JDKs
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_21_X64" >> ~/.gradle/gradle.properties
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Compile, test, shade and reobfuscate
+        run: ./gradlew :${{ matrix.module }}:build -Pversion="$VERSION" --stacktrace
+      - name: Verify the jar is packaged correctly
+        run: |
+          jar="${{ matrix.module }}/build/libs/DiscordSync-${{ matrix.id }}-${VERSION}.jar"
+          ls -l "$jar"
+          python3 scripts/verify-jar.py "$jar" --version "$VERSION" ${{ matrix.verify }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jar-${{ matrix.id }}
+          path: ${{ matrix.module }}/build/libs/DiscordSync-${{ matrix.id }}-${{ needs.prepare.outputs.version }}.jar
+          if-no-files-found: error
+          retention-days: 30
+      - name: Keep the test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-report-${{ matrix.id }}
+          path: ${{ matrix.module }}/build/reports/tests/test
+          retention-days: 7
+
+  smoke:
+    name: Smoke test ${{ matrix.name }}
+    needs: [prepare, build]
+    if: needs.prepare.outputs.smoke != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.prepare.outputs.smoke) }}
+    env:
+      SMOKE_LOG: ${{ github.workspace }}/smoke-${{ matrix.id }}.log
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.GRADLE_JDK_LIST }}
+      - name: Let Gradle find the extra JDKs
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_21_X64" >> ~/.gradle/gradle.properties
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Boot a real server with the packaged mod and drive it
+        run: ${{ matrix.smoke }}
+      - name: Keep the server log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-log-${{ matrix.id }}
+          path: ${{ env.SMOKE_LOG }}
+          if-no-files-found: ignore
+          retention-days: 7

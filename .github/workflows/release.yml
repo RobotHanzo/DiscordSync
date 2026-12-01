@@ -1,0 +1,143 @@
+name: Release
+
+# Pushing a tag such as v1.2.3 builds, tests and smoke-tests every platform (the CI workflow), then publishes
+# the very same jars to GitHub Releases, Modrinth and CurseForge.
+#
+#   git tag v1.2.3 && git push origin v1.2.3
+#
+# Tags with "alpha", "beta" or "rc" in them (v1.2.3-beta.1) are published as pre-releases.
+# To re-publish an existing release, run this workflow manually and pick that tag as the ref.
+#
+# One-time setup (Settings -> Secrets and variables -> Actions):
+#   secrets:   MODRINTH_TOKEN, CURSEFORGE_TOKEN
+#   variables: MODRINTH_ID (project id or slug), CURSEFORGE_ID (numeric project id)
+# A platform whose token or id is missing is skipped, so the GitHub release always works on its own.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: Checks
+    # A manual run on a branch (not a tag) would build a development version: do nothing.
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ github.ref_name }}
+    permissions:
+      contents: read
+
+  release:
+    name: GitHub release
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.ci.outputs.version }}
+      VERSION_TYPE: ${{ needs.ci.outputs.version_type }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the changelog needs the history back to the previous tag
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: jar-*
+          path: dist
+          merge-multiple: true
+      - name: Write the changelog
+        run: |
+          set -euo pipefail
+          prev="$(git describe --tags --abbrev=0 --match 'v*' "${TAG}^" 2>/dev/null || true)"
+          range="${prev:+${prev}..}${TAG}"
+          {
+            echo "## DiscordSync ${VERSION}"
+            echo
+            echo "Server-side only: put the jar in the server's \`mods\` folder. Players do not need it."
+            echo "Setup guide: https://github.com/${GITHUB_REPOSITORY}#readme"
+            echo
+            echo "### Changes${prev:+ since ${prev}}"
+            git log --no-merges --pretty='- %s (%h)' ${range} | head -n 100
+          } > changelog.md
+          cat changelog.md
+      - name: Create or update the GitHub release
+        run: |
+          set -euo pipefail
+          ls -l dist
+          flags=()
+          if [ "${VERSION_TYPE}" != "release" ]; then flags+=(--prerelease); fi
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/*.jar --clobber
+            gh release edit "${TAG}" --title "DiscordSync ${VERSION}" --notes-file changelog.md "${flags[@]}"
+          else
+            gh release create "${TAG}" dist/*.jar --title "DiscordSync ${VERSION}" --notes-file changelog.md --verify-tag "${flags[@]}"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: changelog
+          path: changelog.md
+          retention-days: 7
+
+  publish:
+    name: Publish ${{ matrix.name }}
+    needs: [ci, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.ci.outputs.platforms) }}
+    env:
+      # Secrets cannot be tested in `if:` directly, so they are exposed as env first.
+      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+      CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: jar-${{ matrix.id }}
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: changelog
+      - name: Publish to Modrinth
+        if: env.MODRINTH_TOKEN != '' && vars.MODRINTH_ID != ''
+        uses: Kira-NT/mc-publish@c23376546a97f5ba7984e94445da359459b14419 # v3.3.2
+        with:
+          modrinth-id: ${{ vars.MODRINTH_ID }}
+          modrinth-token: ${{ env.MODRINTH_TOKEN }}
+          files: dist/*.jar
+          name: DiscordSync ${{ needs.ci.outputs.version }} for ${{ matrix.name }}
+          version: ${{ needs.ci.outputs.version }}+${{ matrix.id }}
+          version-type: ${{ needs.ci.outputs.version_type }}
+          changelog-file: changelog.md
+          loaders: ${{ matrix.loader }}
+          game-versions: ${{ matrix.game_versions }}
+          environment: ${{ matrix.environment }}
+          java: ${{ matrix.java }}
+      - name: Publish to CurseForge
+        if: env.CURSEFORGE_TOKEN != '' && vars.CURSEFORGE_ID != ''
+        uses: Kira-NT/mc-publish@c23376546a97f5ba7984e94445da359459b14419 # v3.3.2
+        with:
+          curseforge-id: ${{ vars.CURSEFORGE_ID }}
+          curseforge-token: ${{ env.CURSEFORGE_TOKEN }}
+          files: dist/*.jar
+          name: DiscordSync ${{ needs.ci.outputs.version }} for ${{ matrix.name }}
+          version: ${{ needs.ci.outputs.version }}+${{ matrix.id }}
+          version-type: ${{ needs.ci.outputs.version_type }}
+          changelog-file: changelog.md
+          loaders: ${{ matrix.loader }}
+          game-versions: ${{ matrix.game_versions }}
+          environment: ${{ matrix.environment }}
+          java: ${{ matrix.java }}
+      - name: Say what was skipped
+        run: |
+          [ -n "${MODRINTH_TOKEN}" ] && [ -n "${{ vars.MODRINTH_ID }}" ] || echo "::notice title=Modrinth skipped::Set the MODRINTH_TOKEN secret and the MODRINTH_ID variable to publish there."
+          [ -n "${CURSEFORGE_TOKEN}" ] && [ -n "${{ vars.CURSEFORGE_ID }}" ] || echo "::notice title=CurseForge skipped::Set the CURSEFORGE_TOKEN secret and the CURSEFORGE_ID variable to publish there."
+          exit 0
