@@ -1,0 +1,16 @@
+[
+  {
+    "modid": "discordsync",
+    "name": "DiscordSync",
+    "description": "Server-side two-way chat sync between Minecraft and Discord, with webhooks, slash commands, account linking and server monitoring.",
+    "version": "${modVersion}",
+    "mcversion": "1.7.10",
+    "url": "https://github.com/RobotHanzo/DiscordSync",
+    "updateUrl": "",
+    "authorList": ["RobotHanzo"],
+    "credits": "Built on JDA (https://github.com/discord-jda/JDA)",
+    "logoFile": "",
+    "screenshots": [],
+    "dependencies": []
+  }
+]

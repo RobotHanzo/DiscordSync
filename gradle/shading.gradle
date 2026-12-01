@@ -1,0 +1,36 @@
+// Shared by every platform module that bundles the core into a single mod jar:
+//   apply(from = rootProject.file("gradle/shading.gradle"))
+//
+// Third-party libraries are relocated under a private package so they can never clash with another mod
+// that ships its own okhttp/jackson/kotlin/slf4j (very common on big modpacks). JDA itself is deliberately
+// NOT relocated: it is the one library other tools expect under its real name.
+//
+// This is a Groovy script on purpose: it resolves the shadow plugin's task API dynamically, so it works no
+// matter which module's plugin classpath it is applied from.
+
+def libsPrefix = 'io.github.robothanzo.discordsync.libs'
+
+def relocatedPackages = [
+    'okhttp3', 'okio',
+    'kotlin', 'kotlinx',
+    'org.jetbrains.annotations', 'org.intellij.lang.annotations',
+    'com.fasterxml.jackson',
+    'com.neovisionaries.ws',
+    'gnu.trove',
+    'org.apache.commons.collections4',
+    'org.slf4j',
+    'org.yaml.snakeyaml',
+]
+
+tasks.matching { it.name == 'shadowJar' }.configureEach { shadow ->
+    relocatedPackages.each { pkg -> shadow.relocate(pkg, "${libsPrefix}.${pkg}") }
+
+    // The 1.7.10 class scanner (ASM 5) chokes on Java 9+ class files, and none of this is needed on Java 8+.
+    shadow.exclude('META-INF/versions/**', 'module-info.class')
+    shadow.exclude('META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA')
+    shadow.exclude('META-INF/maven/**', 'META-INF/proguard/**', 'META-INF/*.kotlin_module',
+        'META-INF/LICENSE*', 'META-INF/NOTICE*')
+
+    // Relocates SLF4J's ServiceLoader registration together with our logging provider.
+    shadow.mergeServiceFiles()
+}
