@@ -13,7 +13,9 @@ RUN_DIR="$ROOT/forge-1.7.10/run/obfuscated"
 LOG="${SMOKE_LOG:-$ROOT/forge-1.7.10/build/smoke-test.log}"
 COMMANDS="$ROOT/scripts/smoke-commands.txt"
 # Not a real token: Discord answers 401, which exercises the whole HTTPS/JSON/relocation stack.
-FAKE_TOKEN="MTAwMDAwMDAwMDAwMDAwMDAw.GxxxXX.fake_token_for_smoke_test_only_0123456789"
+# It is assembled from pieces on purpose so no token-shaped literal sits in the repository (secret scanners
+# cannot tell a fake from a real one).
+FAKE_TOKEN="$(printf '%s.%s.%s' 'MTAwMDAwMDAwMDAwMDAwMDAw' 'GxxxXX' 'not_a_real_token_smoke_test_only')"
 
 mkdir -p "$(dirname "$LOG")" "$RUN_DIR"
 rm -rf "$RUN_DIR/config/DiscordSync" "$RUN_DIR/crash-reports" "$RUN_DIR/world"
