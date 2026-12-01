@@ -1,0 +1,188 @@
+package dev.robothanzo.discordsync.forge1710;
+
+import dev.robothanzo.discordsync.core.platform.CrashReportSummary;
+import dev.robothanzo.discordsync.core.platform.CrashReports;
+import dev.robothanzo.discordsync.core.platform.Platform;
+import dev.robothanzo.discordsync.core.platform.PlatformLogger;
+import dev.robothanzo.discordsync.core.platform.PlatformPlayer;
+import dev.robothanzo.discordsync.core.platform.ServerStatus;
+import dev.robothanzo.discordsync.core.text.McText;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.server.MinecraftServer;
+
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Queue;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+
+/**
+ * The Minecraft Forge 1.7.10 implementation of the core's {@link Platform}.
+ *
+ * <p>1.7.10 has no built-in "run this on the main thread" facility, so tasks are queued here and drained by the tick
+ * handler. Online players and the status snapshot are mirrored into thread-safe structures on the server thread, so
+ * the Discord threads can read them without touching live game state.
+ */
+final class Forge1710Platform implements Platform {
+
+    private static final int STATUS_REFRESH_TICKS = 20;
+    private static final int MAX_TASKS_PER_TICK = 500;
+
+    private final MinecraftServer server;
+    private final Path dataDirectory;
+    private final PlatformLogger logger = new Log4jPlatformLogger();
+    private final Queue<Runnable> tasks = new ConcurrentLinkedQueue<Runnable>();
+    private final ConcurrentHashMap<UUID, EntityPlayerMP> playersByUuid = new ConcurrentHashMap<UUID, EntityPlayerMP>();
+    private final ConcurrentHashMap<String, EntityPlayerMP> playersByName = new ConcurrentHashMap<String, EntityPlayerMP>();
+
+    private volatile ServerStatus status = ServerStatus.empty();
+    private int ticksSinceStatus;
+
+    Forge1710Platform(MinecraftServer server, Path dataDirectory) {
+        this.server = server;
+        this.dataDirectory = dataDirectory;
+    }
+
+    // ------------------------------------------------------------------ Platform
+
+    @Override
+    public String platformName() {
+        return "Forge 1.7.10";
+    }
+
+    @Override
+    public String minecraftVersion() {
+        return "1.7.10";
+    }
+
+    @Override
+    public PlatformLogger logger() {
+        return logger;
+    }
+
+    @Override
+    public Path dataDirectory() {
+        return dataDirectory;
+    }
+
+    @Override
+    public boolean isOnlineMode() {
+        return server.isServerInOnlineMode();
+    }
+
+    @Override
+    public void runOnServerThread(Runnable task) {
+        tasks.add(task);
+    }
+
+    @Override
+    public ServerStatus serverStatus() {
+        return status;
+    }
+
+    @Override
+    public void broadcast(final McText message) {
+        runOnServerThread(new Runnable() {
+            @Override
+            public void run() {
+                // Also logs to the console, exactly like vanilla chat.
+                server.getConfigurationManager().sendChatMsg(TextConverter.toComponent(message));
+            }
+        });
+    }
+
+    @Override
+    public Optional<PlatformPlayer> findPlayer(UUID uuid) {
+        EntityPlayerMP player = playersByUuid.get(uuid);
+        return player == null ? Optional.<PlatformPlayer>empty() : Optional.<PlatformPlayer>of(wrap(player));
+    }
+
+    @Override
+    public Optional<PlatformPlayer> findPlayer(String name) {
+        EntityPlayerMP player = playersByName.get(name.toLowerCase(Locale.ROOT));
+        return player == null ? Optional.<PlatformPlayer>empty() : Optional.<PlatformPlayer>of(wrap(player));
+    }
+
+    @Override
+    public CompletableFuture<List<String>> executeConsoleCommand(final String command) {
+        final CompletableFuture<List<String>> result = new CompletableFuture<List<String>>();
+        runOnServerThread(new Runnable() {
+            @Override
+            public void run() {
+                CapturingCommandSender sender = new CapturingCommandSender(server);
+                try {
+                    server.getCommandManager().executeCommand(sender, command);
+                    result.complete(sender.lines());
+                } catch (Throwable t) {
+                    result.completeExceptionally(t);
+                }
+            }
+        });
+        return result;
+    }
+
+    @Override
+    public Optional<CrashReportSummary> findCrashReport(long sinceEpochMillis) {
+        return CrashReports.findLatest(Paths.get("crash-reports"), sinceEpochMillis);
+    }
+
+    // ------------------------------------------------------------------ server thread hooks
+
+    ForgePlayer wrap(EntityPlayerMP player) {
+        return new ForgePlayer(player, this);
+    }
+
+    void playerJoined(EntityPlayerMP player) {
+        playersByUuid.put(player.getGameProfile().getId(), player);
+        playersByName.put(player.getCommandSenderName().toLowerCase(Locale.ROOT), player);
+        refreshStatus();
+    }
+
+    void playerLeft(EntityPlayerMP player) {
+        playersByUuid.remove(player.getGameProfile().getId());
+        playersByName.remove(player.getCommandSenderName().toLowerCase(Locale.ROOT));
+        refreshStatus();
+    }
+
+    /** Runs queued tasks; called at the start of every server tick. */
+    void drainTasks() {
+        Runnable task;
+        int ran = 0;
+        while (ran++ < MAX_TASKS_PER_TICK && (task = tasks.poll()) != null) {
+            try {
+                task.run();
+            } catch (RuntimeException e) {
+                logger.error("A DiscordSync task failed on the server thread", e);
+            }
+        }
+    }
+
+    /** Called at the end of every server tick. */
+    void tickFinished() {
+        if (++ticksSinceStatus >= STATUS_REFRESH_TICKS) {
+            ticksSinceStatus = 0;
+            refreshStatus();
+        }
+    }
+
+    private void refreshStatus() {
+        List<String> names = new ArrayList<String>();
+        for (Object o : server.getConfigurationManager().playerEntityList) {
+            names.add(((EntityPlayerMP) o).getCommandSenderName());
+        }
+        long[] times = server.tickTimeArray;
+        long total = 0;
+        for (long t : times) {
+            total += t;
+        }
+        double msptValue = times.length == 0 ? Double.NaN : total / (double) times.length / 1_000_000.0;
+        double tps = Double.isNaN(msptValue) ? Double.NaN : Math.min(20.0, msptValue <= 0 ? 20.0 : 1000.0 / msptValue);
+        status = new ServerStatus(names.size(), server.getMaxPlayers(), names, tps, msptValue, server.getMOTD());
+    }
+}

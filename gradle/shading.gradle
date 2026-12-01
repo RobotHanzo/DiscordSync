@@ -8,7 +8,7 @@
 // This is a Groovy script on purpose: it resolves the shadow plugin's task API dynamically, so it works no
 // matter which module's plugin classpath it is applied from.
 
-def libsPrefix = 'io.github.robothanzo.discordsync.libs'
+def libsPrefix = 'dev.robothanzo.discordsync.libs'
 
 def relocatedPackages = [
     'okhttp3', 'okio',

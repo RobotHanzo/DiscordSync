@@ -37,7 +37,7 @@ minecraft {
 }
 
 tasks.injectTags.configure {
-    outputClassName.set("io.github.robothanzo.discordsync.forge1710.Tags")
+    outputClassName.set("dev.robothanzo.discordsync.forge1710.Tags")
 }
 
 tasks.processResources.configure {
