@@ -7,7 +7,7 @@
     "game_versions": "1.7.10",
     "java": "Java 8",
     "environment": "server",
-    "verify": "--require-class dev/robothanzo/discordsync/forge1710/DiscordSyncMod.class --srg dev/robothanzo/discordsync/forge1710/Forge1710Platform.class=tickTimeArray --srg dev/robothanzo/discordsync/forge1710/Forge1710Platform.class=playerEntityList",
+    "verify": "--require-class dev/robothanzo/discordsync/forge1710/DiscordSyncMod.class --srg dev/robothanzo/discordsync/forge1710/Forge1710Platform.class=tickTimeArray --srg dev/robothanzo/discordsync/forge1710/Forge1710Platform.class=playerEntityList --srg dev/robothanzo/discordsync/forge1710/Forge1710Maps.class=mapColorArray --srg dev/robothanzo/discordsync/forge1710/Forge1710Maps.class=xCenter --srg dev/robothanzo/discordsync/forge1710/Forge1710Maps.class=dimension",
     "smoke": "scripts/smoke-test.sh"
   }
 ]

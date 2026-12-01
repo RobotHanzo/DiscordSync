@@ -110,7 +110,7 @@ class ChatBridgeTest {
         assertThat(body.get("username").asText()).isEqualTo("Steve");
         assertThat(body.get("content").asText()).isEqualTo("hello world");
         assertThat(body.get("avatar_url").asText())
-            .isEqualTo("https://mc-heads.net/avatar/069a79f4-44e9-4726-a5be-fca90e38aaf5/128");
+            .isEqualTo("https://mc-heads.net/avatar/069a79f444e94726a5befca90e38aaf5/128");
         verify(gateway, never()).sendMessage(anyString(), any(OutgoingMessage.class));
     }
 

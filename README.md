@@ -1,7 +1,23 @@
-# DiscordSync
+<h1 align="center">
+  <img src="assets/branding/banner.png" alt="DiscordSync: Minecraft ↔ Discord" width="100%">
+</h1>
 
-[![CI](https://github.com/RobotHanzo/DiscordSync/actions/workflows/ci.yml/badge.svg)](https://github.com/RobotHanzo/DiscordSync/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/RobotHanzo/DiscordSync?include_prereleases)](https://github.com/RobotHanzo/DiscordSync/releases)
+<p align="center">
+  <a href="https://github.com/RobotHanzo/DiscordSync/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/RobotHanzo/DiscordSync/ci.yml?branch=main&label=CI&style=flat-square"></a>
+  <a href="https://github.com/RobotHanzo/DiscordSync/releases"><img alt="Release" src="https://img.shields.io/github/v/release/RobotHanzo/DiscordSync?include_prereleases&color=5865f2&style=flat-square"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-5cae3f?style=flat-square"></a>
+  <img alt="Minecraft 1.7.10" src="https://img.shields.io/badge/Minecraft-1.7.10-5cae3f?style=flat-square">
+  <img alt="Java 8+" src="https://img.shields.io/badge/Java-8%2B-5865f2?style=flat-square">
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#commands">Commands</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#troubleshooting">Troubleshooting</a> ·
+  <a href="https://github.com/RobotHanzo/DiscordSync/releases">Download</a>
+</p>
 
 A **server-side** Minecraft mod that syncs chat with a Discord channel, shows live server status on the bot,
 links Minecraft and Discord accounts (optionally as a whitelist) and tells Discord when the server crashes or
@@ -15,6 +31,8 @@ Minecraft version / mod loader is a thin adapter. **Forge 1.7.10 is the first su
 | | |
 |---|---|
 | **Two-way chat** | Minecraft ⇄ Discord, with attachments (clickable), replies, and `@PlayerName` → real Discord mention for linked players. Nobody can ever ping `@everyone`, `@here` or roles through the bridge. |
+| **Share your item** | Type `[item]` in chat: in game it becomes the item you hold (hover it for the game's own tooltip); in Discord it becomes `[Diamond Sword]` with a **picture of the item and of its tooltip**, drawn the way Minecraft draws them. Modded items work too and name the mod they come from. |
+| **Discord images on maps** | Pictures posted in Discord get a clickable **[Map]** next to them; one click puts the picture on a map in your inventory, so you can look at it in game. |
 | **Webhook mode** | Minecraft chat appears in Discord under the player's own name with their **head as the avatar**. Falls back to normal bot messages automatically if the webhook is unavailable. |
 | **Discord slash commands** | `/list`, `/status`, `/link`, `/unlink`, `/whois`, and an opt-in, role-gated `/console`. |
 | **Bot status & channel topic** | Live player count, TPS, uptime… shown as the bot's status ("Playing 3/20 players online") and/or in a channel's topic line. |
@@ -63,6 +81,7 @@ That's it — changes apply immediately; no restart is needed.
 | `/discord bugs` · `/discord bug` | everyone | Shows the [issue tracker](https://github.com/RobotHanzo/DiscordSync/issues) link (clickable) |
 | `/discord link [code]` | players | Start linking (get a code) or finish a link started in Discord |
 | `/discord unlink [player]` | players / admins | Remove your link (admins: someone else's) |
+| `/discord map [id]` | players | Get the latest (or a specific) image posted in Discord as a map item. This is what the **[Map]** button runs. |
 | `/discord whois <player>` | admins | Which Discord account a player linked |
 | `/discord status` | admins | Connection, channel, webhook, linked accounts, server state |
 | `/discord reload` | admins | Re-read the config **and restart the Discord connection** |
@@ -119,8 +138,8 @@ With `webhook.enabled` (default) chat is sent through a webhook so each message 
 Leave `webhook.url` empty and the bot finds or creates a webhook named `DiscordSync` in the chat channel
 (needs *Manage Webhooks*), or paste a webhook URL yourself.
 
-`webhook.avatar-url` is a template: `{uuid}`, `{uuid-nodash}`, `{name}`, `{identifier}`. `{identifier}` is the UUID for
-real accounts and the **name for offline-mode players** (their UUID is derived from the name, so skin services can't
+`webhook.avatar-url` is a template: `{uuid}`, `{uuid-nodash}`, `{name}`, `{identifier}`. `{identifier}` is the UUID (without
+dashes) for real accounts and the **name for offline-mode players** (their UUID is derived from the name, so skin services can't
 resolve it). Services that were responding when this was written (December 2026):
 
 | Service | Template | Notes |
@@ -134,6 +153,47 @@ These are third-party services that can change or go down; if one does, just cha
 
 Names containing words Discord refuses in webhook usernames ("discord", "clyde", "everyone") are rewritten with an
 invisible character so the message is still delivered.
+
+## Sharing items with `[item]`
+
+A player holding something types `[item]` anywhere in a chat line (the token is configurable and not case sensitive):
+
+* **In game** the token becomes `[Diamond Sword]` in the item's rarity color. Hovering it shows the game's own item
+  tooltip, exactly like `/give` output does. With an empty hand the text is left as typed.
+* **In Discord** the token becomes `[Diamond Sword]` (or `[Cobblestone x64]`) and the message carries **one picture**:
+  the item's **icon** (the inventory picture: a flat sprite, or an isometric cube for blocks, with its stack size,
+  durability bar and enchantment shimmer) next to its **tooltip** (name in the rarity color, enchantments, lore,
+  attribute modifiers, potion effects...) drawn in Minecraft's own font and frame. Set `items.combine-images: false` for
+  two separate pictures, or turn either off with `items.render-icon` / `items.render-tooltip`.
+* **Modded items** are supported: their textures come from the mod's own jar, their tooltip lines from the mod, and the
+  tooltip ends with the **name of the mod** that added the item, in blue italics like NEI, Waila and Jade show it
+  (`items.show-mod-name`). Vanilla items have no such line. An item whose texture cannot be found is shown without an
+  icon; the tooltip is still drawn.
+
+The pictures are made from Minecraft's real textures and font, which a server does not have. By default DiscordSync
+downloads the official client jar for your Minecraft version **once** from Mojang's launcher servers (the same file the
+launcher fetches; a few MB, checked against Mojang's SHA-1, kept in `config/DiscordSync/assets/`). On a server with no
+internet access set `assets.download-client: false` and list a client jar (from a launcher's `versions` folder) or a
+texture pack in `assets.resource-packs`; packs are searched first, so a texture pack changes how the pictures look.
+Until the textures are available messages go out with just the item's name.
+
+> **1.7.10 note:** the game does not give a dedicated server item icons or tooltips, so DiscordSync rebuilds them
+> from item names, damage values and the vanilla naming rules (see `ItemIcons` / `ItemTooltips`). Vanilla items are
+> covered; blocks the game draws with special renderers (chests, anvils) have a tooltip but no icon.
+
+## Discord images on maps
+
+Pictures (PNG, JPEG, GIF or BMP attachments) posted in the chat channel appear in game as `[cat.png] [Map]`. Clicking
+**[Map]** (or running `/discord map`) downloads the picture, reduces it to the colors a map can show (the game's own
+palette, optionally dithered), and puts a **map item** in the player's inventory (dropped at their feet when it is
+full). Hold it to look at it.
+
+* Nothing is downloaded until someone asks, and asking again for the same picture reuses the finished map, so the world
+  does not fill up with maps. Only Discord's own CDN is ever contacted, and `images.max-size-mb` caps the file size.
+* `images.fit` chooses how a picture that is not square is placed (`FIT` shows all of it, `FILL` crops, `STRETCH`
+  distorts), `images.dither` suits photos, `images.cooldown-seconds` slows down repeated requests.
+* The map keeps its picture: in 1.7.10 maps cannot be locked, so DiscordSync gives them a dimension that does not
+  exist, which stops them being repainted from the terrain as the holder walks around.
 
 ## Server status on the bot
 
@@ -159,7 +219,7 @@ Placeholders: `{online}` `{max}` `{players}` `{tps}` `{mspt}` `{uptime}` `{versi
 
 `config/DiscordSync/config.yml` is generated with a comment for every option; the in-game menu is generated from the
 same table, so they never drift apart. Sections: `general`, `discord`, `presence`, `topic`, `chat`, `webhook`,
-`events`, `linking`, `monitoring`, `commands`. An invalid edit is reported with every problem at once and the previous
+`items`, `images`, `assets`, `events`, `linking`, `monitoring`, `commands`. An invalid edit is reported with every problem at once and the previous
 configuration stays active. Colors in in-game formats use `&` codes.
 
 ## Troubleshooting
@@ -171,6 +231,9 @@ configuration stays active. Colors in in-game formats use `&` codes.
 | Slash commands don't show up | Invite with the `applications.commands` scope and set `discord.guild-id`. |
 | *"Could not find or create a webhook"* | Give the bot *Manage Webhooks* in that channel, or set `webhook.url`. Chat uses the bot meanwhile. |
 | Chat from Discord is empty | Message Content intent again, or the bot can't see the channel. |
+| `[item]` shows only the name in Discord | The textures are not available yet or at all. `/discord status` shows "Item pictures: …" and the log says why. Check the server's internet access, or see `assets.resource-packs`. |
+| An item has no icon in the picture | The mod that adds it uses textures DiscordSync cannot locate (a special renderer, or an unusual file name). The tooltip is still drawn. |
+| *"the link has probably expired"* on a map | Discord attachment links expire after a while. Ask for the image to be posted again. |
 | TLS / connection errors on an old Java 8 | Update to a current Java 8 (or newer) build; very old builds lack up-to-date TLS support and CA certificates. |
 
 Found a bug? Run `/discord bugs` or open an issue: <https://github.com/RobotHanzo/DiscordSync/issues>
@@ -178,10 +241,12 @@ Found a bug? Run `/discord bugs` or open an issue: <https://github.com/RobotHanz
 ## For developers
 
 ```
-core/            platform-neutral logic (Java 8 bytecode): config, JDA gateway, chat bridge, linking, monitoring, commands
+core/            platform-neutral logic (Java 8 bytecode): config, JDA gateway, chat bridge, linking, monitoring, commands,
+                 image-to-map conversion, and the item renderer (font, tooltip, icons; pure Java, no AWT text or fonts)
 forge-1.7.10/    Forge 1.7.10 adapter (RetroFuturaGradle): wires Forge events/commands to the core, shades + reobfuscates
 gradle/          shared shading script (relocates third-party libraries so they can't clash with other mods)
 scripts/         smoke test (boots a real server), jar verifier
+assets/branding/ logo, icon and banner (SVG + PNG) and the script that generates them
 .github/         CI, release automation and platforms.json (the list of platforms)
 ```
 
@@ -195,6 +260,15 @@ A new platform therefore means implementing `Platform` and forwarding events —
    jar `DiscordSync-<id>-<version>.jar` (`base.archivesName`).
 2. Implement `Platform`/`PlatformPlayer`/`CommandSource`, convert `McText` to the native chat type, and forward
    events to `DiscordSyncCore` (see `forge-1.7.10/.../DiscordSyncMod.java` for the full list).
+   Two optional capabilities are separate interfaces returned by `Platform` (a platform without them just does not
+   offer the feature):
+   * `MapSupport`: the version's map palette, and creating a map item from 128x128 map-color bytes.
+   * `ItemSupport`: reading the held item into an `ItemSnapshot` (tooltip lines, an `IconSpec` of texture names, the
+     providing mod's name) and, if the version looks different from 1.7.10-1.20, its own `ItemRenderer`. Mod items'
+     textures are found through `Platform.modAssets()`. Plugin platforms (Spigot/Paper) add no items, so they leave
+     the mod name empty.
+   Everything that differs between versions (what the tooltip says, which textures make an icon, which colors a map
+   has, how a map or hover event is built) lives in the adapter; the core only draws and sends.
 3. Add `include("…")` to `settings.gradle.kts` and an entry to `.github/platforms.json`
    (loader, game versions, Java version, jar checks, smoke test). CI, jar verification and publishing pick it up.
 
@@ -208,6 +282,22 @@ Gradle runs on **JDK 25** (RetroFuturaGradle requires it); the mod is compiled f
 python scripts/verify-jar.py <jar> --version <v>   # packaging checks
 scripts/smoke-test.sh                    # boot a real server with the reobfuscated jar and drive it
 ```
+
+### Brand assets
+
+<img src="assets/branding/logo.png" alt="DiscordSync logo" width="96" align="right">
+
+The logo, icon and banner live in [`assets/branding/`](assets/branding). They are pixel art generated from a single
+script, so the SVG and PNG versions always match:
+
+| File | Size | Use |
+|---|---|---|
+| `banner.svg` / `banner.png` | 1280×640 | README header, GitHub social preview, Modrinth / CurseForge gallery |
+| `icon.svg` / `icon.png` | 512×512 | Modrinth / CurseForge project icon |
+| `logo.svg` / `logo.png` | 512×512, transparent | The mark on its own |
+
+To change the look, edit the palette or geometry in `assets/branding/generate.py` and run
+`python assets/branding/generate.py` (the PNGs need `pip install pillow`; the SVGs need nothing).
 
 ### Releasing
 

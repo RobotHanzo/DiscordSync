@@ -229,7 +229,8 @@ class ConfigManagerTest {
 
         write("chat:\n  max-length: 321\n");
 
-        awaitUntil(() -> manager.get().get(Options.MAX_LENGTH) == 321, 15_000);
+        // The new config is visible a moment before the listeners are told about it, so wait for both.
+        awaitUntil(() -> manager.get().get(Options.MAX_LENGTH) == 321 && !changes.isEmpty(), 15_000);
         assertThat(changes).isNotEmpty();
     }
 

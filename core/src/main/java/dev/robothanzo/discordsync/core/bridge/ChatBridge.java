@@ -6,8 +6,13 @@ import dev.robothanzo.discordsync.core.discord.DiscordGateway;
 import dev.robothanzo.discordsync.core.discord.DiscordMessage;
 import dev.robothanzo.discordsync.core.discord.OutgoingMessage;
 import dev.robothanzo.discordsync.core.discord.WebhookClient;
+import dev.robothanzo.discordsync.core.image.ImageMaps;
+import dev.robothanzo.discordsync.core.item.ItemImages;
+import dev.robothanzo.discordsync.core.item.ItemSnapshot;
+import dev.robothanzo.discordsync.core.item.ItemToken;
 import dev.robothanzo.discordsync.core.link.LinkStore;
 import dev.robothanzo.discordsync.core.link.LinkedAccount;
+import dev.robothanzo.discordsync.core.platform.ItemSupport;
 import dev.robothanzo.discordsync.core.platform.Platform;
 import dev.robothanzo.discordsync.core.platform.PlatformPlayer;
 import dev.robothanzo.discordsync.core.text.McColor;
@@ -16,8 +21,10 @@ import dev.robothanzo.discordsync.core.text.Templates;
 import dev.robothanzo.discordsync.core.text.TextUtil;
 import dev.robothanzo.discordsync.core.util.AvatarUrls;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -43,17 +50,30 @@ public final class ChatBridge {
     private final DiscordGateway gateway;
     private final WebhookClient webhooks;
     private final LinkStore links;
+    private final ImageMaps imageMaps;
+    private final ItemImages itemImages;
     private final AtomicLong lastWarn = new AtomicLong();
 
     private volatile String webhookUrl = "";
 
     public ChatBridge(Platform platform, Supplier<DiscordSyncConfig> config, DiscordGateway gateway,
                       WebhookClient webhooks, LinkStore links) {
+        this(platform, config, gateway, webhooks, links, null, null);
+    }
+
+    /**
+     * @param imageMaps  makes images posted in Discord viewable on in-game maps, or {@code null} for no [Map] buttons
+     * @param itemImages draws shared items for Discord, or {@code null} to send only their names
+     */
+    public ChatBridge(Platform platform, Supplier<DiscordSyncConfig> config, DiscordGateway gateway,
+                      WebhookClient webhooks, LinkStore links, ImageMaps imageMaps, ItemImages itemImages) {
         this.platform = platform;
         this.config = config;
         this.gateway = gateway;
         this.webhooks = webhooks;
         this.links = links;
+        this.imageMaps = imageMaps;
+        this.itemImages = itemImages;
     }
 
     // ------------------------------------------------------------------ webhook setup
@@ -101,6 +121,16 @@ public final class ChatBridge {
 
     /** Relays a chat line typed in game. */
     public void onMinecraftChat(PlatformPlayer player, String rawMessage) {
+        onMinecraftChat(player, rawMessage, null);
+    }
+
+    /**
+     * Relays a chat line typed in game.
+     *
+     * @param item what the player held when they sent it, or {@code null}. It is only used when the line contains the
+     *             item token: the token becomes the item's name and pictures of the item are attached.
+     */
+    public void onMinecraftChat(PlatformPlayer player, String rawMessage, ItemSnapshot item) {
         final DiscordSyncConfig cfg = config.get();
         String channel = cfg.get(Options.CHAT_CHANNEL);
         if (!cfg.get(Options.MC_TO_DISCORD) || channel.isEmpty() || !gateway.isConnected()) {
@@ -109,6 +139,15 @@ public final class ChatBridge {
         String text = TextUtil.stripFormatting(rawMessage).trim();
         if (text.isEmpty()) {
             return;
+        }
+        CompletableFuture<List<OutgoingMessage.Attachment>> pictures = null;
+        String token = cfg.get(Options.ITEMS_TOKEN);
+        if (item != null && cfg.get(Options.ITEMS_ENABLED) && ItemToken.contains(text, token)) {
+            text = ItemToken.replace(text, token, label(item));
+            Optional<ItemSupport> support = platform.itemSupport();
+            if (itemImages != null && support.isPresent()) {
+                pictures = itemImages.render(support.get(), item);
+            }
         }
         if (cfg.get(Options.ESCAPE_MARKDOWN)) {
             text = TextUtil.escapeMarkdown(text);
@@ -127,21 +166,52 @@ public final class ChatBridge {
             final String botText = botFormat(cfg, player.name(), text);
             final Set<String> botMentions = mentions;
             final String finalChannel = channel;
-            webhooks.send(url, new WebhookClient.Message(username, avatar, text, mentions))
+            final CompletableFuture<List<OutgoingMessage.Attachment>> finalPictures = pictures;
+            webhooks.send(url, new WebhookClient.Message(username, avatar, text, mentions, pictures))
                 .whenComplete((ok, error) -> {
                     if (error != null) {
                         warnThrottled("Webhook delivery failed (" + rootMessage(error) + "); sending as the bot.");
-                        gateway.sendMessage(finalChannel, OutgoingMessage.text(botText, botMentions));
+                        gateway.sendMessage(finalChannel,
+                            OutgoingMessage.text(botText, botMentions, picturesNow(finalPictures)));
                     }
                 });
             return;
         }
-        gateway.sendMessage(channel, OutgoingMessage.text(botFormat(cfg, player.name(), text), mentions))
-            .whenComplete((ok, error) -> {
-                if (error != null) {
-                    warnThrottled("Could not send chat to Discord: " + rootMessage(error));
-                }
-            });
+        final String botText = botFormat(cfg, player.name(), text);
+        final Set<String> botMentions = mentions;
+        final String botChannel = channel;
+        if (pictures == null) {
+            sendAsBot(botChannel, OutgoingMessage.text(botText, botMentions));
+        } else {
+            // The text goes out as soon as the pictures are ready (a few milliseconds when they can be made at all).
+            pictures.whenComplete((files, error) -> sendAsBot(botChannel,
+                OutgoingMessage.text(botText, botMentions, error == null ? files
+                    : Collections.<OutgoingMessage.Attachment>emptyList())));
+        }
+    }
+
+    private void sendAsBot(String channel, OutgoingMessage message) {
+        gateway.sendMessage(channel, message).whenComplete((ok, error) -> {
+            if (error != null) {
+                warnThrottled("Could not send chat to Discord: " + rootMessage(error));
+            }
+        });
+    }
+
+    /** The pictures of a finished render, or none when they failed. */
+    private static List<OutgoingMessage.Attachment> picturesNow(
+        CompletableFuture<List<OutgoingMessage.Attachment>> future) {
+        if (future == null) {
+            return Collections.<OutgoingMessage.Attachment>emptyList();
+        }
+        List<OutgoingMessage.Attachment> files = future.getNow(null);
+        return files == null ? Collections.<OutgoingMessage.Attachment>emptyList() : files;
+    }
+
+    /** {@code [Diamond Sword]} or {@code [Cobblestone x64]}: how a shared item reads in text. */
+    static String label(ItemSnapshot item) {
+        String name = TextUtil.stripFormatting(item.name()).trim();
+        return "[" + (name.isEmpty() ? item.id() : name) + (item.count() > 1 ? " x" + item.count() : "") + "]";
     }
 
     private String botFormat(DiscordSyncConfig cfg, String player, String message) {
@@ -205,6 +275,14 @@ public final class ChatBridge {
                 String name = TextUtil.toChatLine(attachment.name(), 40);
                 text.append(McText.of(" [" + name + "]").color(McColor.AQUA).underlined()
                     .onClickOpenUrl(attachment.url()).onHover("&7Open attachment\n&8" + attachment.url()));
+                if (attachment.isMapImage() && imageMaps != null
+                    && imageMaps.isOffered(attachment.url(), attachment.size())) {
+                    String id = imageMaps.register(attachment.name(), attachment.url(), attachment.size(),
+                        message.authorName());
+                    text.append(McText.of(" [Map]").color(McColor.GREEN)
+                        .onClickRun("/discord map " + id)
+                        .onHover("&7Click to get this image as a map\n&8Hold the map to look at the picture"));
+                }
             }
         }
         platform.broadcast(text);

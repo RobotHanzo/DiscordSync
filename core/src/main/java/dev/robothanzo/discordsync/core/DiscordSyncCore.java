@@ -1,5 +1,6 @@
 package dev.robothanzo.discordsync.core;
 
+import dev.robothanzo.discordsync.core.assets.AssetManager;
 import dev.robothanzo.discordsync.core.bridge.ChatBridge;
 import dev.robothanzo.discordsync.core.bridge.EventAnnouncer;
 import dev.robothanzo.discordsync.core.command.DiscordCommand;
@@ -18,6 +19,9 @@ import dev.robothanzo.discordsync.core.discord.SlashInvocation;
 import dev.robothanzo.discordsync.core.discord.WebhookClient;
 import dev.robothanzo.discordsync.core.http.HttpTransport;
 import dev.robothanzo.discordsync.core.http.JdkHttpTransport;
+import dev.robothanzo.discordsync.core.image.ImageMaps;
+import dev.robothanzo.discordsync.core.item.ItemImages;
+import dev.robothanzo.discordsync.core.item.ItemSnapshot;
 import dev.robothanzo.discordsync.core.link.LinkManager;
 import dev.robothanzo.discordsync.core.link.LinkStore;
 import dev.robothanzo.discordsync.core.link.LinkedAccount;
@@ -97,6 +101,9 @@ public final class DiscordSyncCore {
     private final LinkStore linkStore;
     private final LinkManager linkManager;
     private final WebhookClient webhooks;
+    private final AssetManager assets;
+    private final ItemImages itemImages;
+    private final ImageMaps imageMaps;
     private final ChatBridge bridge;
     private final EventAnnouncer announcer;
     private final ServerMonitor monitor;
@@ -140,7 +147,10 @@ public final class DiscordSyncCore {
             }
         });
         this.webhooks = new WebhookClient(http, logger);
-        this.bridge = new ChatBridge(platform, configManager::get, gateway, webhooks, linkStore);
+        this.assets = new AssetManager(platform, configManager::get, http);
+        this.itemImages = new ItemImages(configManager::get, assets, logger);
+        this.imageMaps = new ImageMaps(platform, configManager::get, http, clock);
+        this.bridge = new ChatBridge(platform, configManager::get, gateway, webhooks, linkStore, imageMaps, itemImages);
         this.announcer = new EventAnnouncer(configManager::get, gateway, logger);
         this.monitor = new ServerMonitor(platform, configManager::get, new MonitorSink(), new CrashMarker(dir.resolve(".running")),
             clock);
@@ -191,6 +201,16 @@ public final class DiscordSyncCore {
         return bridge;
     }
 
+    /** Discord images as in-game maps (used by {@code /discord map}). */
+    public ImageMaps images() {
+        return imageMaps;
+    }
+
+    /** The textures item pictures are drawn from. */
+    public AssetManager assets() {
+        return assets;
+    }
+
     /** The {@code /discord} command implementation for the platform adapter to register. */
     public DiscordCommand commands() {
         return commands;
@@ -235,6 +255,7 @@ public final class DiscordSyncCore {
             // JVM is already shutting down
         }
         monitor.serverStarting();
+        assets.refresh();
         connect();
     }
 
@@ -254,6 +275,9 @@ public final class DiscordSyncCore {
         }
         gateway.shutdown(3000);
         webhooks.shutdown();
+        itemImages.shutdown();
+        imageMaps.shutdown();
+        assets.shutdown();
         connector.shutdownNow();
     }
 
@@ -283,6 +307,7 @@ public final class DiscordSyncCore {
         }
         CoreLogging.setDebug(config().get(Options.DEBUG));
         updateConfigWatcher();
+        assets.refresh();
         return new ReloadOutcome(result, restartDiscord());
     }
 
@@ -431,6 +456,12 @@ public final class DiscordSyncCore {
             return; // /discord reload restarts the connection itself
         }
         for (ConfigOption<?> option : changed) {
+            if (option.path().startsWith("items.") || option.path().startsWith("assets.")) {
+                assets.refresh(); // textures are only needed (and downloaded) while item pictures are on
+                break;
+            }
+        }
+        for (ConfigOption<?> option : changed) {
             if (option.requiresReconnect()) {
                 logger.info("Applying " + option.path() + ": reconnecting to Discord...");
                 restartDiscord().thenAccept(message -> logger.info(message));
@@ -541,6 +572,16 @@ public final class DiscordSyncCore {
 
     public void onPlayerChat(PlatformPlayer player, String message) {
         bridge.onMinecraftChat(player, message);
+    }
+
+    /**
+     * A chat line together with what the player held when they sent it. The platform passes the item only for lines
+     * that contain the item token ({@code items.token}); the bridge then shows the item's name and pictures of it.
+     *
+     * @param heldItem the held item, or {@code null} for an empty hand or a line without the token
+     */
+    public void onPlayerChat(PlatformPlayer player, String message, ItemSnapshot heldItem) {
+        bridge.onMinecraftChat(player, message, heldItem);
     }
 
     public void onPlayerDeath(PlatformPlayer player, String deathMessage) {

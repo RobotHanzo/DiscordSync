@@ -3,6 +3,10 @@ package dev.robothanzo.discordsync.forge1710;
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import dev.robothanzo.discordsync.core.DiscordSyncCore;
+import dev.robothanzo.discordsync.core.config.DiscordSyncConfig;
+import dev.robothanzo.discordsync.core.config.Options;
+import dev.robothanzo.discordsync.core.item.ItemSnapshot;
+import dev.robothanzo.discordsync.core.item.ItemToken;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.stats.Achievement;
 import net.minecraft.stats.StatisticsFile;
@@ -10,6 +14,8 @@ import net.minecraft.util.StatCollector;
 import net.minecraftforge.event.ServerChatEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.AchievementEvent;
+
+import java.util.Optional;
 
 /**
  * Events on Forge's main bus: chat, deaths and achievements ("advancements" before 1.12).
@@ -33,9 +39,35 @@ public final class ForgeEventHandler {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onChat(ServerChatEvent event) {
         EntityPlayerMP player = FmlEventHandler.asServerPlayer(event.player);
-        if (player != null) {
-            core.onPlayerChat(platform.wrap(player), event.message);
+        if (player == null) {
+            return;
         }
+        ItemSnapshot item = null;
+        try {
+            item = shareItem(event, player);
+        } catch (RuntimeException | LinkageError e) {
+            // Sharing an item is a bonus: whatever goes wrong with it, the chat line must still go through.
+            platform.logger().error("Could not share the held item in chat", e);
+        }
+        core.onPlayerChat(platform.wrap(player), event.message, item);
+    }
+
+    /**
+     * Replaces the item token in the line that is about to be broadcast with the player's held item, and returns what
+     * was shared (for Discord), or {@code null} when the line has no token or the hand is empty.
+     */
+    private ItemSnapshot shareItem(ServerChatEvent event, EntityPlayerMP player) {
+        DiscordSyncConfig config = core.config();
+        String token = config.get(Options.ITEMS_ENABLED) ? config.get(Options.ITEMS_TOKEN) : "";
+        if (token.isEmpty() || !ItemToken.contains(event.message, token)) {
+            return null;
+        }
+        Optional<ItemSnapshot> held = platform.items().heldItem(player);
+        if (!held.isPresent()) {
+            return null;
+        }
+        event.component = ChatItemReplacer.replace(event.component, token, held.get());
+        return held.get();
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

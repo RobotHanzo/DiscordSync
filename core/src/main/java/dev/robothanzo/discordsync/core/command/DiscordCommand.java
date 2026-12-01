@@ -31,6 +31,7 @@ public final class DiscordCommand {
         BUGS("bugs", false, "", "Report a bug or request a feature"),
         LINK("link", false, "[code]", "Link your Minecraft account to your Discord account"),
         UNLINK("unlink", false, "[player]", "Remove your account link"),
+        MAP("map", false, "[id]", "Get an image posted in Discord as a map item"),
         WHOIS("whois", true, "<player>", "Show the Discord account linked to a player"),
         STATUS("status", true, "", "Show the Discord connection and mod status"),
         RELOAD("reload", true, "", "Reload the config and restart the Discord connection"),
@@ -104,6 +105,9 @@ public final class DiscordCommand {
             case UNLINK:
                 unlink(source, rest);
                 break;
+            case MAP:
+                map(source, rest);
+                break;
             case WHOIS:
                 whois(source, rest);
                 break;
@@ -127,7 +131,7 @@ public final class DiscordCommand {
         if (args.length <= 1) {
             String prefix = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
             for (Sub sub : Sub.values()) {
-                if ((!sub.admin || isAdmin(source)) && sub.name.startsWith(prefix)) {
+                if ((!sub.admin || isAdmin(source)) && sub.name.startsWith(prefix) && isOffered(sub)) {
                     out.add(sub.name);
                 }
             }
@@ -166,7 +170,7 @@ public final class DiscordCommand {
             .append(McText.of(" v" + core.version() + " ══").color(McColor.DARK_GRAY)));
         boolean admin = isAdmin(source);
         for (Sub sub : Sub.values()) {
-            if (sub.admin && !admin) {
+            if ((sub.admin && !admin) || !isOffered(sub)) {
                 continue;
             }
             String command = "/discord " + sub.name + (sub.usage.isEmpty() ? "" : " " + sub.usage);
@@ -243,6 +247,24 @@ public final class DiscordCommand {
             : error("No linked account found."));
     }
 
+    /** Subcommands that depend on something the platform or the config may not provide are hidden when it is missing. */
+    private boolean isOffered(Sub sub) {
+        return sub != Sub.MAP || core.images().isAvailable();
+    }
+
+    private void map(CommandSource source, String[] args) {
+        Optional<PlatformPlayer> player = source.player();
+        if (!player.isPresent()) {
+            source.sendMessage(error("Only players can hold a map."));
+            return;
+        }
+        if (!core.images().isAvailable()) {
+            source.sendMessage(error("Showing Discord images on maps is not available on this server."));
+            return;
+        }
+        core.images().request(player.get(), args.length == 0 ? null : args[0], source::sendMessage);
+    }
+
     private void whois(CommandSource source, String[] args) {
         if (args.length == 0) {
             source.sendMessage(error("Usage: /discord whois <player>"));
@@ -272,6 +294,9 @@ public final class DiscordCommand {
         source.sendMessage(kv("Player chat", webhook.isEmpty() ? "sent as the bot" : "sent through a webhook (names + heads)"));
         source.sendMessage(kv("Linked accounts", String.valueOf(core.links().store().size())
             + " (whitelist mode " + cfg.get(Options.WHITELIST_MODE) + ")"));
+        source.sendMessage(kv("Images as maps", core.images().isAvailable() ? "on" : "off or not supported here"));
+        source.sendMessage(kv("Item pictures", core.platform().itemSupport().isPresent()
+            ? core.assets().status() : "not supported here"));
         source.sendMessage(kv("Server", core.monitor().state() + ", up "
             + TextUtil.formatDuration(TimeUnit.MILLISECONDS.toSeconds(core.monitor().uptimeMillis()))));
         source.sendMessage(kv("Config file", core.configManager().file().toString()));
