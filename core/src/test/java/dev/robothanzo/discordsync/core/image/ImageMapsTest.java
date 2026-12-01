@@ -145,11 +145,10 @@ class ImageMapsTest {
         assertThat(maps.pixels).hasSize(1);
         assertThat(maps.pixels.get(0)).hasSize(128 * 128);
         assertThat(maps.pixels.get(0)[64 * 128 + 64]).as("a solid red picture becomes red map pixels").isEqualTo((byte) 6);
-        assertThat(maps.knownIds.get(0)).isEqualTo(-1);
         assertThat(maps.names.get(0)).isEqualTo("Discord: cat.png");
         assertThat(maps.descriptions.get(0)).isEqualTo("Posted by Alex");
         assertThat(replies).anyMatch(r -> r.contains("Fetching cat.png"));
-        assertThat(lastReply()).contains("Here is cat.png as a map");
+        assertThat(lastReply()).contains("Showing cat.png in your hand");
     }
 
     @Test
@@ -163,7 +162,7 @@ class ImageMapsTest {
     }
 
     @Test
-    void askingAgainReusesTheFinishedConversionAndTheExistingMap() throws Exception {
+    void askingAgainReusesTheFinishedConversion() throws Exception {
         String id = images.register("cat.png", URL, 100, "Alex");
         config.set(Options.IMAGES_COOLDOWN, 0);
 
@@ -171,7 +170,6 @@ class ImageMapsTest {
         request(id);
 
         assertThat(http.gets).as("downloaded once").hasSize(1);
-        assertThat(maps.knownIds).containsExactly(-1, 7);
         assertThat(maps.pixels).hasSize(2);
     }
 
@@ -264,12 +262,12 @@ class ImageMapsTest {
     }
 
     @Test
-    void whenThePlatformCannotCreateAnotherMapThePlayerIsTold() throws Exception {
+    void whenThePlatformCannotShowThePictureThePlayerIsTold() throws Exception {
         maps.refuse = true;
 
         request(images.register("cat.png", URL, 1, "A"));
 
-        assertThat(lastReply()).contains("could not create another map");
+        assertThat(lastReply()).contains("could not show the picture");
     }
 
     @Test

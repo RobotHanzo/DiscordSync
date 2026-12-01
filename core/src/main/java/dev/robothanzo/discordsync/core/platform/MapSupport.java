@@ -3,9 +3,13 @@ package dev.robothanzo.discordsync.core.platform;
 import dev.robothanzo.discordsync.core.image.MapPalette;
 
 /**
- * Showing pictures on in-game maps. Which colors a map can display, how map data is stored and how a map item is
- * built all depend on the Minecraft version, so the platform provides them. A platform that does not implement this
- * simply cannot show Discord images in game.
+ * Showing pictures on in-game maps. Which colors a map can display and how a map reaches a player's screen depend on
+ * the Minecraft version, so the platform provides them. A platform that does not implement this simply cannot show
+ * Discord images in game.
+ *
+ * <p>A picture is only <em>shown</em>: it replaces what the player holds on their own screen, for as long as they keep
+ * looking at it, and nothing is ever added to their inventory. That keeps a picture from being kept, traded, put in a
+ * frame or duplicated, and means nothing the player owns can be lost.
  */
 public interface MapSupport {
 
@@ -13,15 +17,15 @@ public interface MapSupport {
     MapPalette palette();
 
     /**
-     * Makes sure a map showing exactly these pixels exists and puts one copy into the player's inventory (dropping it
-     * at their feet when the inventory is full). Must only be called on the server thread.
+     * Shows the picture in the player's hand, on their screen only. The item they really hold must stay exactly as it
+     * is, and the platform must put it back on their screen when they change slot, click, open something or do
+     * anything else that makes it matter. Showing another picture first puts the real item back. Must only be called
+     * on the server thread.
      *
      * @param pixels      128x128 map color bytes, row by row
-     * @param knownMapId  the id this method returned for the same pixels earlier, or {@code -1}; reused when that map
-     *                    still shows exactly these pixels, so repeated requests do not create more maps
-     * @param displayName the item's name
+     * @param displayName the name shown for the item
      * @param description a line of text shown under the name
-     * @return the id of the map, or {@code -1} when no map could be created (the platform logs why)
+     * @return {@code false} when the picture could not be shown (the platform logs why)
      */
-    int give(PlatformPlayer player, byte[] pixels, int knownMapId, String displayName, String description);
+    boolean show(PlatformPlayer player, byte[] pixels, String displayName, String description);
 }

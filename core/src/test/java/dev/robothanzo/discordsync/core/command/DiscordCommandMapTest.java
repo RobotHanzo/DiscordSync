@@ -65,7 +65,7 @@ class DiscordCommandMapTest {
 
         run(steve, "help");
 
-        assertThat(steve.receivedJoined()).contains("/discord map [id]").contains("Get an image posted in Discord");
+        assertThat(steve.receivedJoined()).contains("/discord map [id]").contains("Look at an image posted in Discord");
         assertThat(command.complete(steve, new String[] {"ma"})).containsExactly("map");
     }
 
@@ -113,9 +113,9 @@ class DiscordCommandMapTest {
         fixture.core.images().register("cat.png", CAT, 100, "Alex");
 
         run(steve, "map");
-        awaitReply(steve, "as a map");
+        awaitReply(steve, "in your hand");
 
-        assertThat(steve.receivedJoined()).contains("Fetching cat.png").contains("Here is cat.png as a map");
+        assertThat(steve.receivedJoined()).contains("Fetching cat.png").contains("Showing cat.png in your hand");
         assertThat(maps.pixels).hasSize(1);
         assertThat(maps.pixels.get(0)[64 * 128 + 64]).as("green").isEqualTo((byte) 10);
         assertThat(maps.recipients).containsExactly("Steve");

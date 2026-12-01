@@ -12,8 +12,6 @@ import java.util.Optional;
  */
 public final class MinecraftFont {
 
-    /** Pixels the text is shifted at each row of an 8 pixel tall glyph when italic (vanilla leans it +1 to -1). */
-    private static final int[] ITALIC_SHEAR = {1, 1, 0, 0, 0, 0, -1, -1};
     private static final int PAGE_CACHE = 12;
 
     private final Texture ascii;
@@ -138,16 +136,31 @@ public final class MinecraftFont {
         return advance + (bold ? 1 : 0);
     }
 
+    /**
+     * How far an italic glyph is pushed sideways, in font pixels, at {@code t} font pixels below its top. Vanilla
+     * does not shift whole rows: it tilts the glyph's quad from +1 at the top to -1 at the bottom and lets the GPU
+     * sample the texture through that slant, so the edge steps once every few screen pixels. The glyphs are drawn the
+     * same way here, pixel by pixel in canvas space, which is what keeps the slant smooth instead of jagged.
+     */
+    private static double lean(double t) {
+        return 1.0 - t / 4.0;
+    }
+
     private void drawAscii(Canvas canvas, char c, int x, int y, int scale, int rgb, boolean italic) {
         int cell = ascii.width() / 16;
         int cellX = c % 16 * cell;
         int cellY = c / 16 * cell;
-        int shown = 8;
-        for (int row = 0; row < shown; row++) {
-            int shear = italic ? ITALIC_SHEAR[row] * scale : 0;
-            for (int col = 0; col < shown; col++) {
-                int texel = ascii.pixel(cellX + col * cell / 8, cellY + row * cell / 8);
-                paintTexel(canvas, texel, x + col * scale + shear, y + row * scale, scale, scale, rgb);
+        int padding = italic ? scale : 0; // the slant reaches one font pixel past the glyph on either side
+        for (int dy = 0; dy < 8 * scale; dy++) {
+            double t = (dy + 0.5) / scale;
+            double shift = italic ? lean(t) : 0.0;
+            int row = (int) (t * cell / 8);
+            for (int dx = -padding; dx < 8 * scale + padding; dx++) {
+                double u = (dx + 0.5) / scale - shift;
+                if (u < 0 || u >= 8) {
+                    continue;
+                }
+                paintTexel(canvas, ascii.pixel(cellX + (int) (u * cell / 8), cellY + row), x + dx, y + dy, rgb);
             }
         }
     }
@@ -163,27 +176,30 @@ public final class MinecraftFont {
         int cell = page.width() / 16;
         int cellX = (c & 15) * cell;
         int cellY = ((c & 255) >> 4) * cell;
-        int sourceWidth = end + 1 - start; // in a 16 pixel cell; drawn at half size
-        int destWidth = Math.max(1, sourceWidth * scale / 2);
-        int destHeight = 8 * scale;
-        for (int dy = 0; dy < destHeight; dy++) {
-            int shear = italic ? ITALIC_SHEAR[Math.min(7, dy / scale)] * scale : 0;
-            int sy = dy * 2 / scale * cell / 16;
-            for (int dx = 0; dx < destWidth; dx++) {
-                int sx = (start + dx * 2 / scale) * cell / 16;
-                int texel = page.pixel(cellX + sx, cellY + sy);
-                paintTexel(canvas, texel, x + dx + shear, y + dy, 1, 1, rgb);
+        double width = (end + 1 - start) / 2.0; // in a 16 pixel cell, drawn at half size
+        int destWidth = (int) Math.ceil(width * scale);
+        int padding = italic ? scale : 0;
+        for (int dy = 0; dy < 8 * scale; dy++) {
+            double t = (dy + 0.5) / scale;
+            double shift = italic ? lean(t) : 0.0;
+            int sy = (int) (t * cell / 8);
+            for (int dx = -padding; dx < destWidth + padding; dx++) {
+                double u = (dx + 0.5) / scale - shift;
+                if (u < 0 || u >= width) {
+                    continue;
+                }
+                int sx = (int) ((start + u * 2) * cell / 16.0);
+                paintTexel(canvas, page.pixel(cellX + sx, cellY + sy), x + dx, y + dy, rgb);
             }
         }
     }
 
-    /** Draws a rectangle in {@code rgb} whose opacity is the texel's alpha (glyph textures are white on clear). */
-    private static void paintTexel(Canvas canvas, int texel, int x, int y, int w, int h, int rgb) {
+    /** Draws one pixel in {@code rgb} whose opacity is the texel's alpha (glyph textures are white on clear). */
+    private static void paintTexel(Canvas canvas, int texel, int x, int y, int rgb) {
         int alpha = texel >>> 24;
-        if (alpha == 0) {
-            return;
+        if (alpha != 0) {
+            canvas.blend(x, y, alpha << 24 | rgb & 0xFFFFFF);
         }
-        canvas.fillRect(x, y, w, h, alpha << 24 | rgb & 0xFFFFFF);
     }
 
     private synchronized Texture page(int page) {

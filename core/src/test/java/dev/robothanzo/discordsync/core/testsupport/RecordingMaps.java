@@ -8,15 +8,13 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** A {@link MapSupport} that records every map it is asked to give and hands out increasing map ids. */
+/** A {@link MapSupport} that records every picture it is asked to show. */
 public final class RecordingMaps implements MapSupport {
 
     public final List<byte[]> pixels = new CopyOnWriteArrayList<byte[]>();
-    public final List<Integer> knownIds = new CopyOnWriteArrayList<Integer>();
     public final List<String> names = new CopyOnWriteArrayList<String>();
     public final List<String> descriptions = new CopyOnWriteArrayList<String>();
     public final List<String> recipients = new CopyOnWriteArrayList<String>();
-    public volatile int nextId = 7;
     public volatile boolean refuse;
 
     /** Two base colors: red (ids 4-7) and green (ids 8-11). */
@@ -30,15 +28,11 @@ public final class RecordingMaps implements MapSupport {
     }
 
     @Override
-    public int give(PlatformPlayer player, byte[] map, int knownMapId, String displayName, String description) {
+    public boolean show(PlatformPlayer player, byte[] map, String displayName, String description) {
         pixels.add(map);
-        knownIds.add(knownMapId);
         names.add(displayName);
         descriptions.add(description);
         recipients.add(player.name());
-        if (refuse) {
-            return -1;
-        }
-        return knownMapId >= 0 ? knownMapId : nextId++;
+        return !refuse;
     }
 }

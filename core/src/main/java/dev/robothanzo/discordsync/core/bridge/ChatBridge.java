@@ -281,7 +281,7 @@ public final class ChatBridge {
                         message.authorName());
                     text.append(McText.of(" [Map]").color(McColor.GREEN)
                         .onClickRun("/discord map " + id)
-                        .onHover("&7Click to get this image as a map\n&8Hold the map to look at the picture"));
+                        .onHover("&7Click to look at this image on a map\n&8Shown in your hand; change slot to put your item back"));
                 }
             }
         }

@@ -32,24 +32,28 @@ final class Forge1710Items implements ItemSupport {
         if (!(player instanceof ForgePlayer)) {
             return Optional.empty();
         }
-        return heldItem(((ForgePlayer) player).handle());
+        return heldItem(((ForgePlayer) player).handle(), true);
     }
 
-    /** Server thread only. */
-    Optional<ItemSnapshot> heldItem(EntityPlayerMP player) {
+    /**
+     * Server thread only.
+     *
+     * @param modLines whether to include the lines mods add to their items (see {@link ModTooltips})
+     */
+    Optional<ItemSnapshot> heldItem(EntityPlayerMP player, boolean modLines) {
         ItemStack stack = player.getHeldItem();
         if (stack == null || stack.getItem() == null || stack.stackSize <= 0) {
             return Optional.empty();
         }
         try {
-            return Optional.of(snapshot(player, stack));
+            return Optional.of(snapshot(player, stack, modLines));
         } catch (RuntimeException e) {
             logger.warn("Could not read " + stack.getItem().getClass().getName() + " for chat: " + e);
             return Optional.empty();
         }
     }
 
-    ItemSnapshot snapshot(EntityPlayerMP player, ItemStack stack) {
+    ItemSnapshot snapshot(EntityPlayerMP player, ItemStack stack, boolean modLines) {
         Item item = stack.getItem();
         Object registry = Item.itemRegistry.getNameForObject(item);
         String id = registry == null ? item.getClass().getName() : registry.toString();
@@ -71,7 +75,7 @@ final class Forge1710Items implements ItemSupport {
         if (item.showDurabilityBar(stack)) {
             builder.damage(item.getDurabilityForDisplay(stack));
         }
-        for (String line : ItemTooltips.build(player, stack, rarity, logger)) {
+        for (String line : ItemTooltips.build(player, stack, rarity, modLines, logger)) {
             builder.tooltipLine(line);
         }
         return builder.build();

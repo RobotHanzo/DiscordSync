@@ -19,16 +19,13 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.StatCollector;
 
-import java.lang.reflect.Method;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Rebuilds the text of the vanilla 1.7.10 hover tooltip on the server.
@@ -48,14 +45,12 @@ final class ItemTooltips {
     /** Potion ids vanilla shows in red: slowness, mining fatigue, instant damage, nausea, blindness, hunger, weakness, poison, wither. */
     private static final int[] HARMFUL_POTIONS = {2, 4, 7, 9, 15, 17, 18, 19, 20};
     private static final String GRAY = "§7";
-    /** Per item class: the method that adds a mod item's tooltip lines, or empty when it has none we can call. */
-    private static final Map<Class<?>, Optional<Method>> ADD_INFORMATION =
-        new ConcurrentHashMap<Class<?>, Optional<Method>>();
 
     private ItemTooltips() {
     }
 
-    static List<String> build(EntityPlayer player, ItemStack stack, McColor rarity, PlatformLogger logger) {
+    static List<String> build(EntityPlayer player, ItemStack stack, McColor rarity, boolean modLines,
+                              PlatformLogger logger) {
         Item item = stack.getItem();
         List<String> lines = new ArrayList<String>();
 
@@ -69,7 +64,9 @@ final class ItemTooltips {
 
         List<String> own = new ArrayList<String>();
         vanillaInformation(item, stack, own);
-        modInformation(item, stack, player, own, logger);
+        if (!ModNames.namespace(String.valueOf(Item.itemRegistry.getNameForObject(item))).equals("minecraft")) {
+            own.addAll(ModTooltips.lines(item, stack, player, modLines, logger));
+        }
         for (String line : own) {
             lines.add(GRAY + line);
         }
@@ -207,52 +204,5 @@ final class ItemTooltips {
             }
         }
         return false;
-    }
-
-    // ------------------------------------------------------------------ modded items
-
-    /**
-     * Calls a mod item's own {@code addInformation}. The method is looked up by hand because the one declared in
-     * {@code Item} does not exist on a server; a mod that did not mark its override client-only still has it, and that
-     * is the one called. Anything that goes wrong (a mod touching client classes, say) just means no extra lines.
-     */
-    private static void modInformation(Item item, ItemStack stack, EntityPlayer player, List<String> out,
-                                       PlatformLogger logger) {
-        Optional<Method> method = ADD_INFORMATION.get(item.getClass());
-        if (method == null) {
-            method = find(item.getClass());
-            ADD_INFORMATION.put(item.getClass(), method);
-        }
-        if (!method.isPresent()) {
-            return;
-        }
-        try {
-            List<Object> lines = new ArrayList<Object>();
-            method.get().invoke(item, stack, player, lines, Boolean.FALSE);
-            for (Object line : lines) {
-                out.add(String.valueOf(line));
-            }
-        } catch (Exception | LinkageError e) {
-            logger.debug("Could not read the tooltip lines of " + item.getClass().getName() + ": " + e);
-            ADD_INFORMATION.put(item.getClass(), Optional.<Method>empty()); // do not try again for this class
-        }
-    }
-
-    private static Optional<Method> find(Class<?> type) {
-        for (Class<?> c = type; c != null && c != Item.class && c != Object.class; c = c.getSuperclass()) {
-            if (c.getName().startsWith("net.minecraft.")) {
-                continue; // vanilla's are client-only and handled above
-            }
-            for (String name : new String[] {"addInformation", "func_77624_a"}) {
-                try {
-                    Method m = c.getDeclaredMethod(name, ItemStack.class, EntityPlayer.class, List.class, boolean.class);
-                    m.setAccessible(true);
-                    return Optional.of(m);
-                } catch (NoSuchMethodException | LinkageError | SecurityException e) {
-                    // try the next name, then the superclass
-                }
-            }
-        }
-        return Optional.empty();
     }
 }

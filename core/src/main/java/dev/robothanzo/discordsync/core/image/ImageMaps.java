@@ -32,8 +32,9 @@ import java.util.function.Supplier;
  *
  * <p>Nothing is downloaded when an image is posted. The chat only gets a short id for it; when a player asks for the
  * map (a click on the [map] button, or {@code /discord map}) the picture is fetched, reduced to the map's colors on a
- * background thread, and handed to the platform on the server thread to become a real map item. Asking again for the
- * same picture re-uses the finished conversion and the existing map, so the world never fills up with copies.
+ * background thread, and handed to the platform on the server thread, which shows it in the player's hand on their own
+ * screen (see {@link MapSupport}). Asking again for the same picture re-uses the finished conversion, so a picture is
+ * downloaded only once.
  */
 public final class ImageMaps {
 
@@ -60,10 +61,9 @@ public final class ImageMaps {
         }
     }
 
-    /** A picture already reduced to map colors, and the map it became (so it is made only once). */
+    /** A picture already reduced to map colors (so it is made only once). */
     private static final class Converted {
         final byte[] pixels;
-        volatile int mapId = -1;
 
         Converted(byte[] pixels) {
             this.pixels = pixels;
@@ -137,8 +137,8 @@ public final class ImageMaps {
     // ------------------------------------------------------------------ requests
 
     /**
-     * Gives the player a map of the image. Returns at once; {@code reply} is called (from any thread) with progress and
-     * the outcome.
+     * Shows the player the image on a map in their hand. Returns at once; {@code reply} is called (from any thread) with
+     * progress and the outcome.
      *
      * @param id the id from {@link #register}, or {@code null} for the latest image
      */
@@ -211,15 +211,13 @@ public final class ImageMaps {
         if (!platform.findPlayer(player.uuid()).isPresent()) {
             return; // left while the image was being prepared
         }
-        int mapId = support.give(player, pictures.pixels, pictures.mapId, "Discord: " + ref.name,
-            "Posted by " + ref.author);
-        if (mapId < 0) {
-            reply.accept(error("The server could not create another map; ask an admin (see the server log)."));
+        if (!support.show(player, pictures.pixels, "Discord: " + ref.name, "Posted by " + ref.author)) {
+            reply.accept(error("The server could not show the picture; ask an admin (see the server log)."));
             return;
         }
-        pictures.mapId = mapId;
         reply.accept(McText.of("✔ ").color(McColor.GREEN)
-            .append(McText.of("Here is " + ref.name + " as a map. Hold it to look at it.").color(McColor.GREEN)));
+            .append(McText.of("Showing " + ref.name + " in your hand. Only you can see it; change slot or click "
+                + "and your item comes back.").color(McColor.GREEN)));
     }
 
     private Converted convert(Ref ref, String key, MapPalette palette, ImageFit fit, boolean dither, long maxBytes)

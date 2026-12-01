@@ -7,13 +7,17 @@ import dev.robothanzo.discordsync.core.config.DiscordSyncConfig;
 import dev.robothanzo.discordsync.core.config.Options;
 import dev.robothanzo.discordsync.core.item.ItemSnapshot;
 import dev.robothanzo.discordsync.core.item.ItemToken;
+import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.stats.Achievement;
 import net.minecraft.stats.StatisticsFile;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.event.ServerChatEvent;
+import net.minecraftforge.event.entity.EntityJoinWorldEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.AchievementEvent;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 
 import java.util.Optional;
 
@@ -62,12 +66,40 @@ public final class ForgeEventHandler {
         if (token.isEmpty() || !ItemToken.contains(event.message, token)) {
             return null;
         }
-        Optional<ItemSnapshot> held = platform.items().heldItem(player);
+        Optional<ItemSnapshot> held = platform.items().heldItem(player, config.get(Options.ITEMS_MOD_TOOLTIPS));
         if (!held.isPresent()) {
             return null;
         }
         event.component = ChatItemReplacer.replace(event.component, token, held.get());
         return held.get();
+    }
+
+    /**
+     * A click with the item in hand (use, place, dig): the player is done looking at a picture shown in their hand.
+     * Cancelled clicks count too, they were clicks all the same.
+     */
+    @SubscribeEvent(receiveCanceled = true)
+    public void onInteract(PlayerInteractEvent event) {
+        EntityPlayerMP player = FmlEventHandler.asServerPlayer(event.entityPlayer);
+        if (player != null) {
+            platform.mapViews().interrupted(player);
+        }
+    }
+
+    @SubscribeEvent(receiveCanceled = true)
+    public void onAttack(AttackEntityEvent event) {
+        EntityPlayerMP player = FmlEventHandler.asServerPlayer(event.entityPlayer);
+        if (player != null) {
+            platform.mapViews().interrupted(player);
+        }
+    }
+
+    /** The stand-in for a picture must never become an item in the world (see {@link MapViews}). */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void onItemSpawn(EntityJoinWorldEvent event) {
+        if (event.entity instanceof EntityItem && MapViews.isView((EntityItem) event.entity)) {
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

@@ -31,7 +31,7 @@ public final class DiscordCommand {
         BUGS("bugs", false, "", "Report a bug or request a feature"),
         LINK("link", false, "[code]", "Link your Minecraft account to your Discord account"),
         UNLINK("unlink", false, "[player]", "Remove your account link"),
-        MAP("map", false, "[id]", "Get an image posted in Discord as a map item"),
+        MAP("map", false, "[id]", "Look at an image posted in Discord, on a map in your hand"),
         WHOIS("whois", true, "<player>", "Show the Discord account linked to a player"),
         STATUS("status", true, "", "Show the Discord connection and mod status"),
         RELOAD("reload", true, "", "Reload the config and restart the Discord connection"),

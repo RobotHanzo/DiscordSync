@@ -3,6 +3,7 @@ package dev.robothanzo.discordsync.forge1710;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
+import cpw.mods.fml.relauncher.Side;
 import dev.robothanzo.discordsync.core.DiscordSyncCore;
 import dev.robothanzo.discordsync.core.platform.DisconnectInfo;
 import net.minecraft.entity.player.EntityPlayer;
@@ -39,12 +40,29 @@ public final class FmlEventHandler {
         }
     }
 
+    /** Watches a picture shown in a hand: when the player moves on, their real item is put back. */
+    @SubscribeEvent
+    public void onPlayerTick(TickEvent.PlayerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || event.side != Side.SERVER) {
+            return;
+        }
+        EntityPlayerMP player = asServerPlayer(event.player);
+        if (player != null) {
+            try {
+                platform.mapViews().tick(player);
+            } catch (RuntimeException e) {
+                platform.logger().error("Could not check the picture in a player's hand", e);
+            }
+        }
+    }
+
     @SubscribeEvent
     public void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         EntityPlayerMP player = asServerPlayer(event.player);
         if (player == null) {
             return;
         }
+        platform.mapViews().removeStrays(player);
         platform.playerJoined(player);
         core.onPlayerJoin(platform.wrap(player));
     }
@@ -55,6 +73,7 @@ public final class FmlEventHandler {
         if (player == null) {
             return;
         }
+        platform.mapViews().forget(player);
         platform.playerLeft(player);
         core.onPlayerQuit(platform.wrap(player), disconnectInfo(player));
     }

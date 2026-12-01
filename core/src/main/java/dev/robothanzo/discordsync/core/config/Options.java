@@ -172,6 +172,11 @@ public final class Options {
     public static final ConfigOption<Boolean> ITEMS_SHOW_MOD = opt("items.show-mod-name", Codecs.BOOLEAN, true,
         "Add the name of the mod an item comes from as the last line of its description (in blue italics, like\n"
             + "NEI, Waila and Jade do). Vanilla items have no such line.");
+    public static final ConfigOption<Boolean> ITEMS_MOD_TOOLTIPS = opt("items.mod-tooltips", Codecs.BOOLEAN, true,
+        "Include the extra lines mods add to their own items' descriptions (tool stats, energy, hints...). The game\n"
+            + "removes most of that code from a server, so DiscordSync rebuilds it from the mod's jar to ask it. A line\n"
+            + "that needs a real client (a held key, the GUI) cannot be shown. Turn this off if a mod's item misbehaves\n"
+            + "when it is shared.");
     public static final ConfigOption<Boolean> ITEMS_COMBINE = opt("items.combine-images", Codecs.BOOLEAN, true,
         "Put the icon and the description into one picture. Off sends two pictures, which Discord shows side by side\n"
             + "and may crop.");

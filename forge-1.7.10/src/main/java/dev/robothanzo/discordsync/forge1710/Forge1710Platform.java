@@ -163,6 +163,10 @@ final class Forge1710Platform implements Platform {
         return items;
     }
 
+    MapViews mapViews() {
+        return maps.views();
+    }
+
     // ------------------------------------------------------------------ server thread hooks
 
     ForgePlayer wrap(EntityPlayerMP player) {

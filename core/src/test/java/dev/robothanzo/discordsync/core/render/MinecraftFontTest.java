@@ -108,6 +108,37 @@ class MinecraftFontTest {
     }
 
     @Test
+    void italicIsASmoothSlantNotWholeFontPixelSteps() {
+        int scale = 4;
+        Canvas canvas = new Canvas(60, 40);
+
+        font(false).drawChar(canvas, 'A', 16, 4, scale, 0xFFFFFF, false, true);
+
+        int previousLeft = Integer.MIN_VALUE;
+        int firstLeft = 0;
+        int lastLeft = 0;
+        for (int y = 4; y < 4 + 7 * scale; y++) {
+            int left = -1;
+            for (int x = 0; x < canvas.width() && left < 0; x++) {
+                if (canvas.pixel(x, y) != 0) {
+                    left = x;
+                }
+            }
+            assertThat(left).as("row %d has pixels", y).isNotNegative();
+            if (previousLeft != Integer.MIN_VALUE) {
+                assertThat(previousLeft - left).as("the edge moves by at most one pixel per row (row %d)", y)
+                    .isBetween(0, 1);
+            } else {
+                firstLeft = left;
+            }
+            previousLeft = left;
+            lastLeft = left;
+        }
+        // vanilla leans a glyph by two font pixels over its 8 pixel height; seven of those rows are covered here
+        assertThat(firstLeft - lastLeft).isBetween(6, 8);
+    }
+
+    @Test
     void aSpaceAdvancesWithoutDrawing() {
         Canvas canvas = new Canvas(10, 10);
 

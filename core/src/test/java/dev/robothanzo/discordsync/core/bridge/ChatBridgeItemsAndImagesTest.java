@@ -379,7 +379,7 @@ class ChatBridgeItemsAndImagesTest {
         assertThat(button.clickAction()).isEqualTo(McText.ClickAction.RUN_COMMAND);
         assertThat(button.clickValue()).startsWith("/discord map ");
         assertThat(button.color()).isEqualTo(McColor.GREEN);
-        assertThat(button.hover().toPlain()).contains("get this image as a map");
+        assertThat(button.hover().toPlain()).contains("look at this image on a map");
     }
 
     @Test

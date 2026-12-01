@@ -32,7 +32,7 @@ Minecraft version / mod loader is a thin adapter. **Forge 1.7.10 is the first su
 |---|---|
 | **Two-way chat** | Minecraft ⇄ Discord, with attachments (clickable), replies, and `@PlayerName` → real Discord mention for linked players. Nobody can ever ping `@everyone`, `@here` or roles through the bridge. |
 | **Share your item** | Type `[item]` in chat: in game it becomes the item you hold (hover it for the game's own tooltip); in Discord it becomes `[Diamond Sword]` with a **picture of the item and of its tooltip**, drawn the way Minecraft draws them. Modded items work too and name the mod they come from. |
-| **Discord images on maps** | Pictures posted in Discord get a clickable **[Map]** next to them; one click puts the picture on a map in your inventory, so you can look at it in game. |
+| **Discord images on maps** | Pictures posted in Discord get a clickable **[Map]** next to them; one click shows the picture on a map in your hand, on your screen only, and your real item comes back when you change slot or click. |
 | **Webhook mode** | Minecraft chat appears in Discord under the player's own name with their **head as the avatar**. Falls back to normal bot messages automatically if the webhook is unavailable. |
 | **Discord slash commands** | `/list`, `/status`, `/link`, `/unlink`, `/whois`, and an opt-in, role-gated `/console`. |
 | **Bot status & channel topic** | Live player count, TPS, uptime… shown as the bot's status ("Playing 3/20 players online") and/or in a channel's topic line. |
@@ -81,7 +81,7 @@ That's it — changes apply immediately; no restart is needed.
 | `/discord bugs` · `/discord bug` | everyone | Shows the [issue tracker](https://github.com/RobotHanzo/DiscordSync/issues) link (clickable) |
 | `/discord link [code]` | players | Start linking (get a code) or finish a link started in Discord |
 | `/discord unlink [player]` | players / admins | Remove your link (admins: someone else's) |
-| `/discord map [id]` | players | Get the latest (or a specific) image posted in Discord as a map item. This is what the **[Map]** button runs. |
+| `/discord map [id]` | players | Look at the latest (or a specific) image posted in Discord on a map in your hand. This is what the **[Map]** button runs. |
 | `/discord whois <player>` | admins | Which Discord account a player linked |
 | `/discord status` | admins | Connection, channel, webhook, linked accounts, server state |
 | `/discord reload` | admins | Re-read the config **and restart the Discord connection** |
@@ -165,10 +165,18 @@ A player holding something types `[item]` anywhere in a chat line (the token is 
   durability bar and enchantment shimmer) next to its **tooltip** (name in the rarity color, enchantments, lore,
   attribute modifiers, potion effects...) drawn in Minecraft's own font and frame. Set `items.combine-images: false` for
   two separate pictures, or turn either off with `items.render-icon` / `items.render-tooltip`.
-* **Modded items** are supported: their textures come from the mod's own jar, their tooltip lines from the mod, and the
-  tooltip ends with the **name of the mod** that added the item, in blue italics like NEI, Waila and Jade show it
-  (`items.show-mod-name`). Vanilla items have no such line. An item whose texture cannot be found is shown without an
-  icon; the tooltip is still drawn.
+* **Modded items** are supported and name the mod they come from: the tooltip ends with the **name of the mod** that
+  added the item, in blue italics like NEI, Waila and Jade show it (`items.show-mod-name`). Vanilla items have no such
+  line.
+  * **Textures** come from the mod's own jar. DiscordSync lists what is inside it and looks the picture up there, so
+    it does not matter that a mod id (`TConstruct`) and its asset folder (`tinker`) differ, or that capitals differ.
+    Items whose picture the mod builds itself at run time (a tool put together from parts, a GregTech meta item) have
+    no fixed texture a server can know; they are shown without an icon, and the tooltip is still drawn.
+  * **Tooltip lines** the mod adds (tool stats, energy, hints) are included. A server cannot normally run that code:
+    mods mark it client-only and the game deletes it. DiscordSync rebuilds the item's classes from the mod's jar
+    (without running anything in them again) and asks them for the lines. A line that really needs a client, such as
+    one that depends on a held key, cannot be shown; what the mod added before it is kept, and the first failure is
+    mentioned in the log. Set `items.mod-tooltips: false` to skip all of this.
 
 The pictures are made from Minecraft's real textures and font, which a server does not have. By default DiscordSync
 downloads the official client jar for your Minecraft version **once** from Mojang's launcher servers (the same file the
@@ -185,15 +193,21 @@ Until the textures are available messages go out with just the item's name.
 
 Pictures (PNG, JPEG, GIF or BMP attachments) posted in the chat channel appear in game as `[cat.png] [Map]`. Clicking
 **[Map]** (or running `/discord map`) downloads the picture, reduces it to the colors a map can show (the game's own
-palette, optionally dithered), and puts a **map item** in the player's inventory (dropped at their feet when it is
-full). Hold it to look at it.
+palette, optionally dithered), and shows it on a map **in your hand**. Look at it, then change hotbar slot or click, and
+your own item is back.
 
-* Nothing is downloaded until someone asks, and asking again for the same picture reuses the finished map, so the world
-  does not fill up with maps. Only Discord's own CDN is ever contacted, and `images.max-size-mb` caps the file size.
+* **Nothing is given to the player.** The picture exists only on that player's screen: the server's inventory is never
+  touched, so what you were holding cannot be lost, replaced or changed (its NBT and everything else stay exactly as
+  they were), and there is no map item that could be dropped, traded, put in a chest or framed. Your real item returns
+  the moment you change slot, click, use or drop it, open a chest or your inventory and click, or anything else changes
+  it. Disconnecting needs no cleanup.
+* A creative-mode client could push the stand-in item onto the server through the creative inventory (it trusts what
+  it is sent); the stand-in carries a marker, is removed from inventories, and can never spawn as an item on the ground.
+* Nothing is downloaded until someone asks, and asking again for the same picture reuses the finished conversion. Only
+  Discord's own CDN is ever contacted, and `images.max-size-mb` caps the file size. Nothing is saved to the world: no map
+  data files, no map numbers used up.
 * `images.fit` chooses how a picture that is not square is placed (`FIT` shows all of it, `FILL` crops, `STRETCH`
   distorts), `images.dither` suits photos, `images.cooldown-seconds` slows down repeated requests.
-* The map keeps its picture: in 1.7.10 maps cannot be locked, so DiscordSync gives them a dimension that does not
-  exist, which stops them being repainted from the terrain as the holder walks around.
 
 ## Server status on the bot
 
@@ -262,7 +276,8 @@ A new platform therefore means implementing `Platform` and forwarding events —
    events to `DiscordSyncCore` (see `forge-1.7.10/.../DiscordSyncMod.java` for the full list).
    Two optional capabilities are separate interfaces returned by `Platform` (a platform without them just does not
    offer the feature):
-   * `MapSupport`: the version's map palette, and creating a map item from 128x128 map-color bytes.
+   * `MapSupport`: the version's map palette, and showing a 128x128 map-color picture in a player's hand on their screen
+     only (never as a real item).
    * `ItemSupport`: reading the held item into an `ItemSnapshot` (tooltip lines, an `IconSpec` of texture names, the
      providing mod's name) and, if the version looks different from 1.7.10-1.20, its own `ItemRenderer`. Mod items'
      textures are found through `Platform.modAssets()`. Plugin platforms (Spigot/Paper) add no items, so they leave

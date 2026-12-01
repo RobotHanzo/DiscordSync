@@ -53,10 +53,4 @@ class Forge1710MapsTest {
         assertThat(PALETTE.nearest(MapColor.diamondColor.colorValue >> 16 & 0xFF,
             MapColor.diamondColor.colorValue >> 8 & 0xFF, MapColor.diamondColor.colorValue & 0xFF)).isEqualTo(expected);
     }
-
-    @Test
-    void theMapIdLimitStaysFarBelowTheShortOverflow() {
-        assertThat(Forge1710Maps.MAX_MAP_ID).isLessThan(Short.MAX_VALUE);
-        assertThat(Forge1710Maps.NO_DIMENSION).as("no real dimension may match").isEqualTo(Integer.MIN_VALUE);
-    }
 }

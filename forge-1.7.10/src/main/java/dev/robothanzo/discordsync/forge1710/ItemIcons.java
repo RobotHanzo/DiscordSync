@@ -1,5 +1,7 @@
 package dev.robothanzo.discordsync.forge1710;
 
+import cpw.mods.fml.common.Loader;
+import cpw.mods.fml.common.ModContainer;
 import cpw.mods.fml.relauncher.ReflectionHelper;
 import dev.robothanzo.discordsync.core.item.IconSpec;
 import dev.robothanzo.discordsync.core.item.IconSpec.Layer;
@@ -13,7 +15,10 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.potion.PotionHelper;
 
+import java.io.File;
 import java.lang.reflect.Field;
+import java.net.URL;
+import java.security.CodeSource;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -91,9 +96,9 @@ final class ItemIcons {
         Block block = Block.getBlockFromItem(item);
         try {
             if (block != null && block != Blocks.air) {
-                return block(block, registry, meta);
+                return block(block, registry, meta, textures(block.getClass(), registry));
             }
-            return item(item, stack, registry, meta);
+            return item(item, stack, registry, meta, textures(item.getClass(), registry));
         } catch (RuntimeException e) {
             return IconSpec.none(); // a mod's item that misbehaves must never stop the message
         }
@@ -101,7 +106,8 @@ final class ItemIcons {
 
     // ------------------------------------------------------------------ items
 
-    private static IconSpec item(Item item, ItemStack stack, String registry, int meta) {
+    private static IconSpec item(Item item, ItemStack stack, String registry, int meta,
+                                 List<ModTextures.Root> textures) {
         boolean vanilla = ModNames.namespace(registry).equals("minecraft");
         String name = ModNames.path(registry);
         if (vanilla) {
@@ -138,7 +144,7 @@ final class ItemIcons {
             String icon = iconName(item);
             return leather(stack, icon != null ? icon : name);
         }
-        return sprite(Layer.of(itemCandidates(registry, iconName(item), item.getUnlocalizedName())));
+        return sprite(Layer.of(itemCandidates(registry, iconName(item), item.getUnlocalizedName(), textures)));
     }
 
     private static IconSpec potion(Item item, ItemStack stack, int meta) {
@@ -176,7 +182,7 @@ final class ItemIcons {
 
     // ------------------------------------------------------------------ blocks
 
-    private static IconSpec block(Block block, String registry, int meta) {
+    private static IconSpec block(Block block, String registry, int meta, List<ModTextures.Root> textures) {
         if (ModNames.namespace(registry).equals("minecraft")) {
             IconSpec known = vanillaBlock(ModNames.path(registry), meta);
             if (known != null) {
@@ -184,14 +190,16 @@ final class ItemIcons {
             }
         }
         String texture = textureName(block);
-        List<String> bases = blockBases(registry, texture, block.getUnlocalizedName());
+        List<String> raws = rawBlockNames(registry, texture, block.getUnlocalizedName());
+        List<String> bases = blockBases(registry, raws);
         if (FLAT_RENDER_TYPES.contains(block.getRenderType())) {
-            return sprite(Layer.of(withSuffix(bases, "")));
+            return sprite(Layer.of(withSuffix(bases, textures, registry, raws, "")));
         }
         return IconSpec.cube(
-            Collections.singletonList(Layer.of(withSuffix(bases, "_top", ""))),
-            Collections.singletonList(Layer.of(withSuffix(bases, "_side", ""))),
-            Collections.singletonList(Layer.of(withSuffix(bases, "_front", "_front_off", "_face_off", "_side", ""))),
+            Collections.singletonList(Layer.of(withSuffix(bases, textures, registry, raws, "_top", ""))),
+            Collections.singletonList(Layer.of(withSuffix(bases, textures, registry, raws, "_side", ""))),
+            Collections.singletonList(Layer.of(withSuffix(bases, textures, registry, raws, "_front", "_front_off",
+                "_face_off", "_side", ""))),
             1.0);
     }
 
@@ -386,26 +394,89 @@ final class ItemIcons {
         }
     }
 
-    /** Texture names to try for an item, best first: what it was built with, then names from its registry name. */
-    static String[] itemCandidates(String registry, String iconString, String unlocalized) {
+    /**
+     * The textures a modded thing's own files hold: where the class came from, and the mod's container. Empty for
+     * vanilla, whose names are known.
+     */
+    private static List<ModTextures.Root> textures(Class<?> type, String registry) {
+        String namespace = ModNames.namespace(registry);
+        if (namespace.equals("minecraft")) {
+            return Collections.emptyList();
+        }
+        Set<File> sources = new LinkedHashSet<File>();
+        String name = type.getName();
+        if (!name.startsWith("net.minecraft.") && !name.startsWith("net.minecraftforge.") && !name.startsWith("cpw.mods.")) {
+            sources.add(codeSource(type)); // an item built from a vanilla class says nothing about the mod
+        }
+        try {
+            ModContainer mod = Loader.instance().getIndexedModList().get(namespace);
+            if (mod != null) {
+                sources.add(mod.getSource());
+            }
+        } catch (RuntimeException ignored) {
+            // the mod list is not ready; the class's own jar is all there is
+        }
+        List<ModTextures.Root> roots = new ArrayList<ModTextures.Root>();
+        for (File source : sources) {
+            ModTextures.Root root = ModTextures.of(source);
+            if (!root.isEmpty()) {
+                roots.add(root);
+            }
+        }
+        return roots;
+    }
+
+    private static File codeSource(Class<?> type) {
+        try {
+            CodeSource code = type.getProtectionDomain().getCodeSource();
+            URL url = code == null ? null : code.getLocation();
+            return url == null ? null : new File(url.toURI());
+        } catch (java.net.URISyntaxException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static final String[] STATE_SUFFIXES = {"_standby", "_uncast", "_00", "_empty"};
+
+    /** Texture names to try for an item, best first: what its own files confirm, then what it was built with. */
+    static String[] itemCandidates(String registry, String iconString, String unlocalized,
+                                   List<ModTextures.Root> textures) {
         String domain = ModNames.namespace(registry);
+        List<String> homes = ModTextures.homes(domain);
         List<String> names = new ArrayList<String>();
         names.add(iconString);
         names.add(ModNames.path(registry));
         names.add(stripPrefix(unlocalized, "item."));
         Set<String> out = new LinkedHashSet<String>();
         boolean first = true;
-        for (String raw : names) {
+        for (String raw : names) { // what the mod's own files really contain
+            if (raw == null || raw.isEmpty()) {
+                continue;
+            }
+            for (ModTextures.Root root : textures) {
+                out.addAll(root.find("items", raw, homes));
+                if (first) {
+                    for (String suffix : STATE_SUFFIXES) {
+                        out.addAll(root.find("items", raw + suffix, homes));
+                    }
+                }
+            }
+            first = false;
+        }
+        first = true;
+        for (String raw : names) { // and the guesses, for textures that are not in a mod we can look inside
             if (raw == null || raw.isEmpty()) {
                 continue;
             }
             String qualified = qualify("items", raw, "minecraft");
             out.add(qualified);
             if (raw.indexOf(':') < 0) {
-                out.add(qualify("items", raw, domain));
+                for (String home : homes) {
+                    out.add(qualify("items", raw, home));
+                }
             }
             if (first) { // items with several states keep the idle picture under a suffix
-                for (String suffix : new String[] {"_standby", "_uncast", "_00", "_empty"}) {
+                for (String suffix : STATE_SUFFIXES) {
                     out.add(qualified + suffix);
                 }
                 first = false;
@@ -414,30 +485,45 @@ final class ItemIcons {
         return out.toArray(new String[0]);
     }
 
-    /** The names a block's textures start with, best first. */
-    private static List<String> blockBases(String registry, String textureName, String unlocalized) {
-        String domain = ModNames.namespace(registry);
-        Set<String> out = new LinkedHashSet<String>();
+    /** The names a block's textures start with, best first (before a texture domain is added). */
+    private static List<String> rawBlockNames(String registry, String textureName, String unlocalized) {
         List<String> raws = new ArrayList<String>();
-        raws.add(textureName);
-        raws.add(ModNames.path(registry));
-        raws.add(stripPrefix(unlocalized, "tile."));
-        for (String raw : raws) {
-            if (raw == null || raw.isEmpty()) {
-                continue;
+        for (String raw : new String[] {textureName, ModNames.path(registry), stripPrefix(unlocalized, "tile.")}) {
+            if (raw != null && !raw.isEmpty() && !raws.contains(raw)) {
+                raws.add(raw);
             }
+        }
+        return raws;
+    }
+
+    private static List<String> blockBases(String registry, List<String> raws) {
+        List<String> homes = ModTextures.homes(ModNames.namespace(registry));
+        Set<String> out = new LinkedHashSet<String>();
+        for (String raw : raws) {
             out.add(qualify("blocks", raw, "minecraft"));
             if (raw.indexOf(':') < 0) {
-                out.add(qualify("blocks", raw, domain));
+                for (String home : homes) {
+                    out.add(qualify("blocks", raw, home));
+                }
             }
         }
         return new ArrayList<String>(out);
     }
 
-    /** Every base with every suffix, grouped so that a more specific suffix wins over a plain name. */
-    private static String[] withSuffix(List<String> bases, String... suffixes) {
+    /**
+     * Every name with every suffix, grouped so that a more specific suffix wins over a plain name; for each suffix
+     * the textures the mod's own files confirm come before the guesses.
+     */
+    private static String[] withSuffix(List<String> bases, List<ModTextures.Root> textures, String registry,
+                                       List<String> raws, String... suffixes) {
+        List<String> homes = ModTextures.homes(ModNames.namespace(registry));
         Set<String> out = new LinkedHashSet<String>();
         for (String suffix : suffixes) {
+            for (String raw : raws) {
+                for (ModTextures.Root root : textures) {
+                    out.addAll(root.find("blocks", raw + suffix, homes));
+                }
+            }
             for (String base : bases) {
                 out.add(base + suffix);
             }
