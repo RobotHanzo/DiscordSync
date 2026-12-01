@@ -28,7 +28,7 @@ dependencies {
     }
     // JDA only exposes these at runtime; declare them so the core can use them directly (versions match JDA 6.7.0).
     implementation("com.fasterxml.jackson.core:jackson-databind:2.22.2")
-    implementation("org.slf4j:slf4j-api:2.0.19")
+    implementation("org.slf4j:slf4j-api:2.0.20")
     implementation("org.yaml:snakeyaml:2.4")
 
     // --- tests (Java 8 compatible versions so the suite can also run on a real JDK 8) ---
