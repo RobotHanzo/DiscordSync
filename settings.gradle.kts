@@ -23,5 +23,6 @@ plugins {
 
 // Platform-neutral logic: config, Discord bridge, linking, formatting, commands.
 include("core")
-// Platform adapters. Add new platforms/versions here (and in .github/platforms.json).
-include("forge-1.7.10")
+// Platform adapters, one directory per loader and version (forge/1.7.10, later e.g. fabric/1.20.1).
+// Add new ones here (and in .github/platforms.json).
+include(":forge:1.7.10")

@@ -2,12 +2,13 @@
   {
     "id": "forge-1.7.10",
     "name": "Forge 1.7.10",
-    "module": "forge-1.7.10",
+    "module": "forge/1.7.10",
+    "project": ":forge:1.7.10",
     "loader": "forge",
     "game_versions": "1.7.10",
     "java": "Java 8",
     "environment": "server",
-    "verify": "--require-class dev/robothanzo/discordsync/forge1710/DiscordSyncMod.class --srg dev/robothanzo/discordsync/forge1710/Forge1710Platform.class=tickTimeArray --srg dev/robothanzo/discordsync/forge1710/Forge1710Platform.class=playerEntityList --srg dev/robothanzo/discordsync/forge1710/Forge1710Maps.class=mapColorArray --srg dev/robothanzo/discordsync/forge1710/MapViews.class=playerNetServerHandler --srg dev/robothanzo/discordsync/forge1710/MapViews.class=openContainer --srg dev/robothanzo/discordsync/forge1710/MapViews.class=swingProgressInt",
+    "verify": "--require-class dev/robothanzo/discordsync/forge/v1_7_10/DiscordSyncMod.class --srg dev/robothanzo/discordsync/forge/v1_7_10/platform/Forge1710Platform.class=tickTimeArray --srg dev/robothanzo/discordsync/forge/v1_7_10/platform/Forge1710Platform.class=playerEntityList --srg dev/robothanzo/discordsync/forge/v1_7_10/map/Forge1710Maps.class=mapColorArray --srg dev/robothanzo/discordsync/forge/v1_7_10/map/MapViews.class=playerNetServerHandler --srg dev/robothanzo/discordsync/forge/v1_7_10/map/MapViews.class=openContainer --srg dev/robothanzo/discordsync/forge/v1_7_10/map/MapViews.class=swingProgressInt",
     "smoke": "scripts/smoke-test.sh"
   }
 ]

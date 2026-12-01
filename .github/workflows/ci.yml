@@ -134,7 +134,7 @@ jobs:
           echo "org.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_21_X64" >> ~/.gradle/gradle.properties
       - uses: gradle/actions/setup-gradle@v6
       - name: Compile, test, shade and reobfuscate
-        run: ./gradlew :${{ matrix.module }}:build -Pversion="$VERSION" --stacktrace
+        run: ./gradlew ${{ matrix.project }}:build -Pversion="$VERSION" --stacktrace
       - name: Verify the jar is packaged correctly
         run: |
           jar="${{ matrix.module }}/build/libs/DiscordSync-${{ matrix.id }}-${VERSION}.jar"

@@ -257,7 +257,9 @@ Found a bug? Run `/discord bugs` or open an issue: <https://github.com/RobotHanz
 ```
 core/            platform-neutral logic (Java 8 bytecode): config, JDA gateway, chat bridge, linking, monitoring, commands,
                  image-to-map conversion, and the item renderer (font, tooltip, icons; pure Java, no AWT text or fonts)
-forge-1.7.10/    Forge 1.7.10 adapter (RetroFuturaGradle): wires Forge events/commands to the core, shades + reobfuscates
+forge/1.7.10/    Forge 1.7.10 adapter (RetroFuturaGradle): wires Forge events/commands to the core, shades + reobfuscates.
+                 One directory per loader and version; its classes are split into packages (platform, command, event,
+                 chat, item with icon and tooltip, map) under dev.robothanzo.discordsync.forge.v1_7_10
 gradle/          shared shading script (relocates third-party libraries so they can't clash with other mods)
 scripts/         smoke test (boots a real server), jar verifier
 assets/branding/ logo, icon and banner (SVG + PNG) and the script that generates them
@@ -270,10 +272,11 @@ A new platform therefore means implementing `Platform` and forwarding events —
 
 ### Adding a platform or Minecraft version
 
-1. Add a Gradle module (e.g. `fabric-1.20.1`) that depends on `:core`, applies `gradle/shading.gradle`, and names its
+1. Add a Gradle module in its own directory (e.g. `fabric/1.20.1`, project `:fabric:1.20.1`, Java package
+   `dev.robothanzo.discordsync.fabric.v1_20_1` split into sub-packages) that depends on `:core`, applies `gradle/shading.gradle`, and names its
    jar `DiscordSync-<id>-<version>.jar` (`base.archivesName`).
 2. Implement `Platform`/`PlatformPlayer`/`CommandSource`, convert `McText` to the native chat type, and forward
-   events to `DiscordSyncCore` (see `forge-1.7.10/.../DiscordSyncMod.java` for the full list).
+   events to `DiscordSyncCore` (see `forge/1.7.10/.../DiscordSyncMod.java` for the full list).
    Two optional capabilities are separate interfaces returned by `Platform` (a platform without them just does not
    offer the feature):
    * `MapSupport`: the version's map palette, and showing a 128x128 map-color picture in a player's hand on their screen
@@ -284,15 +287,15 @@ A new platform therefore means implementing `Platform` and forwarding events —
      the mod name empty.
    Everything that differs between versions (what the tooltip says, which textures make an icon, which colors a map
    has, how a map or hover event is built) lives in the adapter; the core only draws and sends.
-3. Add `include("…")` to `settings.gradle.kts` and an entry to `.github/platforms.json`
-   (loader, game versions, Java version, jar checks, smoke test). CI, jar verification and publishing pick it up.
+3. Add `include(":fabric:1.20.1")` to `settings.gradle.kts` and an entry to `.github/platforms.json`
+   (directory, Gradle project, loader, game versions, Java version, jar checks, smoke test). CI, jar verification and publishing pick it up.
 
 ### Build and test
 
 Gradle runs on **JDK 25** (RetroFuturaGradle requires it); the mod is compiled for Java 8.
 
 ```bash
-./gradlew build                          # compile, test, shade, reobfuscate  -> forge-1.7.10/build/libs/
+./gradlew build                          # compile, test, shade, reobfuscate  -> forge/1.7.10/build/libs/
 ./gradlew :core:test -PtestJdk=8         # run the core tests on a real Java 8
 python scripts/verify-jar.py <jar> --version <v>   # packaging checks
 scripts/smoke-test.sh                    # boot a real server with the reobfuscated jar and drive it

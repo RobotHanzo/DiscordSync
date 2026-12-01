@@ -9,8 +9,8 @@
 set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-RUN_DIR="$ROOT/forge-1.7.10/run/obfuscated"
-LOG="${SMOKE_LOG:-$ROOT/forge-1.7.10/build/smoke-test.log}"
+RUN_DIR="$ROOT/forge/1.7.10/run/obfuscated"
+LOG="${SMOKE_LOG:-$ROOT/forge/1.7.10/build/smoke-test.log}"
 COMMANDS="$ROOT/scripts/smoke-commands.txt"
 # Not a real token: Discord answers 401, which exercises the whole HTTPS/JSON/relocation stack.
 # It is assembled from pieces on purpose so no token-shaped literal sits in the repository (secret scanners
@@ -47,7 +47,7 @@ echo "==> booting the server (first run downloads Minecraft; this can take a few
   done < "$COMMANDS"
   printf 'stop\n'
   sleep 1
-) | DISCORDSYNC_TOKEN="$FAKE_TOKEN" "$ROOT/gradlew" -p "$ROOT" :forge-1.7.10:runObfServer \
+) | DISCORDSYNC_TOKEN="$FAKE_TOKEN" "$ROOT/gradlew" -p "$ROOT" :forge:1.7.10:runObfServer \
       -PserverInput=stdin --console=plain > "$LOG" 2>&1
 GRADLE_EXIT=$?
 
