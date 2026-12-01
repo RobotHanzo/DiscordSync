@@ -33,6 +33,11 @@ public final class EventAnnouncer {
      * connected. The returned future lets callers that are about to shut down wait for delivery.
      */
     public CompletableFuture<Void> announce(EventType type, Map<String, String> values) {
+        return announce(type, values, "");
+    }
+
+    /** Like {@link #announce(EventType, Map)} with a block of monospace detail (a stack trace, say) appended. */
+    public CompletableFuture<Void> announce(EventType type, Map<String, String> values, String codeBlock) {
         DiscordSyncConfig cfg = config.get();
         String channel = cfg.get(Options.EVENTS_CHANNEL);
         if (channel.isEmpty()) {
@@ -48,6 +53,10 @@ public final class EventAnnouncer {
         String text = Templates.apply(cfg.eventMessage(type), clean).trim();
         if (text.isEmpty()) {
             return CompletableFuture.completedFuture(null);
+        }
+        if (!codeBlock.isEmpty()) {
+            // Keep room for the message itself within Discord's 2000 character limit.
+            text = text + "\n```\n" + TextUtil.truncate(codeBlock.replace("```", "'''"), 1500) + "\n```";
         }
         OutgoingMessage message = cfg.get(Options.EVENT_STYLE) == EventStyle.EMBED
             ? OutgoingMessage.embed(new OutgoingMessage.Embed("", text, type.color()))

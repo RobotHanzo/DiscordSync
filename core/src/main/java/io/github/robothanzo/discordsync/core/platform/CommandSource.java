@@ -17,5 +17,6 @@ public interface CommandSource {
     /** Operator level; the console is always 4. */
     int permissionLevel();
 
+    /** Sends a message back to whoever ran the command. May be called from any thread (for example after a reload). */
     void sendMessage(McText message);
 }

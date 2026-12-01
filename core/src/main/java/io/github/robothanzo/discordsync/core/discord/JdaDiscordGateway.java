@@ -87,7 +87,7 @@ public final class JdaDiscordGateway implements DiscordGateway {
                 .addEventListeners(new Adapter(listener))
                 .build();
         } catch (InvalidTokenException e) {
-            throw new DiscordException("The Discord bot token is invalid. Check discord.token in the config.", e);
+            throw DiscordException.fatal("The Discord bot token is invalid. Check discord.token in the config.", e);
         } catch (RuntimeException e) {
             throw new DiscordException("Could not start the Discord connection: " + e.getMessage(), e);
         }
@@ -115,7 +115,11 @@ public final class JdaDiscordGateway implements DiscordGateway {
         } catch (ExecutionException e) {
             built.shutdownNow();
             jda = null;
-            throw new DiscordException(explainFailure(e.getCause()), e.getCause());
+            boolean fatal = lastCloseCode == CloseCode.DISALLOWED_INTENTS
+                || lastCloseCode == CloseCode.AUTHENTICATION_FAILED;
+            String explanation = explainFailure(e.getCause());
+            throw fatal ? DiscordException.fatal(explanation, e.getCause())
+                : new DiscordException(explanation, e.getCause());
         } finally {
             waiter.shutdownNow();
         }
