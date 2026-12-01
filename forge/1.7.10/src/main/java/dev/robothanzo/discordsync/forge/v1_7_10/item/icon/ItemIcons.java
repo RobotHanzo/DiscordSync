@@ -6,6 +6,7 @@ import cpw.mods.fml.common.ModContainer;
 import cpw.mods.fml.relauncher.ReflectionHelper;
 import dev.robothanzo.discordsync.core.item.IconSpec;
 import dev.robothanzo.discordsync.core.item.IconSpec.Layer;
+import dev.robothanzo.discordsync.core.platform.PlatformLogger;
 import net.minecraft.block.Block;
 import net.minecraft.entity.EntityList;
 import net.minecraft.init.Blocks;
@@ -85,6 +86,11 @@ public final class ItemIcons {
     }
 
     // ------------------------------------------------------------------ entry point
+
+    /** Where a modded item whose picture cannot be worked out from its own code is mentioned. */
+    public static void useLogger(PlatformLogger logger) {
+        IconReplay.useLogger(logger);
+    }
 
     /**
      * @param modIcons whether a modded item's own icon code may be run (see {@link IconReplay}); when not, its

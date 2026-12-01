@@ -29,6 +29,7 @@ public final class Forge1710Items implements ItemSupport {
 
     public Forge1710Items(PlatformLogger logger) {
         this.logger = logger;
+        ItemIcons.useLogger(logger);
     }
 
     @Override

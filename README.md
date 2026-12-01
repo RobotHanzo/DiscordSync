@@ -176,7 +176,9 @@ A player holding something types `[item]` anywhere in a chat line (the token is 
     on its items) material icons with their color and overlay, and **Tinkers' Construct** tools, drawn from their parts
     (handle, head, accessory) in the material of each. A mod id that differs from its asset folder (`TConstruct` and
     `tinker`) or from it only in capitals does not matter. What cannot be worked out is shown without an icon, and the
-    tooltip is still drawn.
+    tooltip is still drawn. That is the case for items whose mod only creates their textures when a client starts
+    (BuildCraft and Logistics pipes, for one) and for a few that draw from client-only registries (Applied Energistics 2
+    slabs, Forestry crates, Chisel blocks, armor models); each such class is mentioned once in the log.
   * **Tooltip lines** the mod adds (tool stats, energy, hints) are included. A server cannot normally run that code:
     mods mark it client-only and the game deletes it. DiscordSync rebuilds the item's classes from the mod's jar and
     asks them for the lines. A server has no keyboard, so shift and control count as not held (the compact tooltip a

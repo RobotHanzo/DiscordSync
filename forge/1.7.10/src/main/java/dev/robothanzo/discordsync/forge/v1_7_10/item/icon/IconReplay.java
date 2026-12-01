@@ -2,6 +2,7 @@ package dev.robothanzo.discordsync.forge.v1_7_10.item.icon;
 
 import dev.robothanzo.discordsync.core.item.IconSpec;
 import dev.robothanzo.discordsync.core.item.IconSpec.Layer;
+import dev.robothanzo.discordsync.core.platform.PlatformLogger;
 import dev.robothanzo.discordsync.forge.v1_7_10.item.ModNames;
 import dev.robothanzo.discordsync.forge.v1_7_10.item.ghost.Ghost;
 import dev.robothanzo.discordsync.forge.v1_7_10.item.ghost.IconRegister;
@@ -104,6 +105,28 @@ final class IconReplay {
         throw new AssertionError();
     }
 
+    private static volatile PlatformLogger logger;
+    private static final Set<Class<?>> REPORTED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    static void useLogger(PlatformLogger value) {
+        logger = value;
+    }
+
+    /** Says once per class (at info, then at debug) why a mod's picture is guessed instead of read from its code. */
+    private static void report(Object real, String what) {
+        PlatformLogger log = logger;
+        if (log == null) {
+            return;
+        }
+        String message = "The picture of " + real.getClass().getName() + " could not be worked out from the mod's own "
+            + "icon code (" + what + "); it is guessed from the item's name instead.";
+        if (REPORTED.add(real.getClass())) {
+            log.info(message + " This is mentioned once per class; set items.mod-icons to false to stop trying.");
+        } else {
+            log.debug(message);
+        }
+    }
+
     static {
         GregTechIcons.install();
         IconSlots.setDelegate(new IconSlots.Delegate() {
@@ -146,6 +169,7 @@ final class IconReplay {
                 add(pictures, single(replayed, stack, damage), tint(replayed.color, replayed.copy, stack, 0));
             }
             if (pictures.isEmpty()) {
+                report(item, "it registered no picture for this stack");
                 return null;
             }
             List<Layer> layers = new ArrayList<Layer>();
@@ -154,6 +178,7 @@ final class IconReplay {
             }
             return IconSpec.sprite(layers.toArray(new Layer[0]));
         } catch (Throwable e) {
+            report(item, "asking it for its picture: " + e);
             return null;
         }
     }
@@ -208,10 +233,12 @@ final class IconReplay {
             Picture left = block(replayed, LEFT, meta, tint);
             Picture right = block(replayed, RIGHT, meta, tint);
             if (top == null || left == null || right == null) {
+                report(block, "it registered no picture for a side");
                 return null;
             }
             return IconSpec.cube(layer(top, homes, textures), layer(left, homes, textures), layer(right, homes, textures));
         } catch (Throwable e) {
+            report(block, "asking it for its picture: " + e);
             return null;
         }
     }
@@ -365,6 +392,7 @@ final class IconReplay {
             }
             return new Replayed(ghost, copy, block);
         } catch (Throwable e) {
+            report(real, "running its icon code: " + e);
             return null;
         }
     }

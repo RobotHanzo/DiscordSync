@@ -102,7 +102,7 @@ public final class Ghost {
     }
 
     /** Whether this class is the mod's own (and so can be rebuilt from its jar). */
-    static boolean isMod(Class<?> type) {
+    public static boolean isMod(Class<?> type) {
         String name = type.getName();
         return type.getClassLoader() != null && !name.startsWith("net.minecraft.") && !name.startsWith("net.minecraftforge.")
             && !name.startsWith("cpw.mods.") && !name.startsWith("java.") && !name.startsWith("javax.");
@@ -436,6 +436,7 @@ public final class Ghost {
                     MethodInsnNode call = (MethodInsnNode) insn;
                     String owner = call.owner.replace('/', '.');
                     if (call.owner.startsWith("[") || known.containsKey(owner) || !checked.add(call.owner + "." + call.name + call.desc)
+                        || call.owner.startsWith("gregtech/api/enums/Textures") || call.owner.startsWith("gregtech/api/interfaces/")
                         || call.owner.startsWith("net/minecraft/") || call.owner.startsWith("java/")
                         || call.owner.startsWith("javax/") || call.owner.startsWith("cpw/mods/")
                         || call.owner.startsWith("net/minecraftforge/") || mentionsClient(call.owner)) {
@@ -487,6 +488,7 @@ public final class Ghost {
         for (String parent : parents) {
             String name = parent.replace('/', '.');
             if (known.containsKey(name) || parent.startsWith("net/minecraft/") || parent.startsWith("java/")
+                || parent.startsWith("gregtech/api/interfaces/")
                 || parent.startsWith("javax/") || parent.startsWith("cpw/mods/") || parent.startsWith("net/minecraftforge/")
                 || mentionsClient(parent)) {
                 continue;
@@ -624,9 +626,108 @@ public final class Ghost {
 
     private static void rewrite(MethodNode method, Map<String, ClassNode> chain) {
         redirectIconFields(method, chain);
-        replaceGameCalls(method);
+        replaceGameCalls(method, chain);
         delegateBlockIcons(method, chain);
         redirectIconContainers(method);
+        redirectGregTechFactories(method);
+        stubColorizers(method);
+    }
+
+    /**
+     * GregTech makes its icon containers through factories on its {@code Textures} classes, which register textures with
+     * the client. Their answers are made here instead, as containers that only know their names.
+     */
+    private static void redirectGregTechFactories(MethodNode method) {
+        List<MethodInsnNode> calls = new ArrayList<MethodInsnNode>();
+        for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+            if (insn instanceof MethodInsnNode) {
+                MethodInsnNode call = (MethodInsnNode) insn;
+                if (call.getOpcode() == Opcodes.INVOKESTATIC
+                    && (call.owner.equals("gregtech/api/enums/Textures$ItemIcons")
+                    || call.owner.equals("gregtech/api/enums/Textures$BlockIcons"))
+                    && call.desc.endsWith(")Lgregtech/api/interfaces/IIconContainer;")
+                    && gregTechFactory(call) != null) {
+                    calls.add(call);
+                }
+            }
+        }
+        for (MethodInsnNode call : calls) {
+            method.instructions.insertBefore(call, slots(gregTechFactory(call),
+                call.desc.replace(")Lgregtech/api/interfaces/IIconContainer;", ")Ljava/lang/Object;")
+                    .replace("Lnet/minecraft/client/renderer/texture/IIconRegister;", "Ljava/lang/Object;")));
+            method.instructions.insertBefore(call, new TypeInsnNode(Opcodes.CHECKCAST, "gregtech/api/interfaces/IIconContainer"));
+            method.instructions.remove(call);
+        }
+    }
+
+    /** The helper in {@link IconSlots} that stands in for a GregTech factory method, or null when there is none. */
+    private static String gregTechFactory(MethodInsnNode call) {
+        boolean blocks = call.owner.endsWith("BlockIcons");
+        String args = call.desc.substring(0, call.desc.indexOf(')') + 1);
+        String s = "Ljava/lang/String;";
+        String r = "Lnet/minecraft/client/renderer/texture/IIconRegister;";
+        if (call.name.equals("textureSet") && args.equals("(" + s + s + s + ")")) {
+            return blocks ? "gtBlockTextureSet" : "gtItemTextureSet";
+        }
+        if (call.name.equals("textureSetWithRegister") && args.equals("(" + s + s + s + r + ")")) {
+            return blocks ? "gtBlockTextureSetWithRegister" : "gtItemTextureSetWithRegister";
+        }
+        if (call.name.equals("custom") && args.equals("(" + s + s + ")") && !blocks) {
+            return "gtItemCustom";
+        }
+        return null;
+    }
+
+    /** The grass and foliage colours are a client thing; the inventory colours stand in for them. */
+    private static void stubColorizers(MethodNode method) {
+        List<MethodInsnNode> calls = new ArrayList<MethodInsnNode>();
+        for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+            if (insn instanceof MethodInsnNode) {
+                MethodInsnNode call = (MethodInsnNode) insn;
+                if (call.getOpcode() == Opcodes.INVOKESTATIC && call.desc.endsWith(")I")
+                    && (call.owner.equals("net/minecraft/world/ColorizerGrass")
+                    || call.owner.equals("net/minecraft/world/ColorizerFoliage"))) {
+                    calls.add(call);
+                }
+            }
+        }
+        for (MethodInsnNode call : calls) {
+            int color;
+            if (call.owner.endsWith("ColorizerGrass")) {
+                color = 0x7CBD6B;
+            } else if (call.name.equals("func_77466_a") || call.name.equals("getFoliageColorPine")) {
+                color = 0x619961;
+            } else if (call.name.equals("func_77469_b") || call.name.equals("getFoliageColorBirch")) {
+                color = 0x80A755;
+            } else {
+                color = 0x48B518;
+            }
+            InsnList code = new InsnList();
+            for (Type argument : Type.getArgumentTypes(call.desc)) {
+                code.add(new InsnNode(argument.getSize() == 2 ? Opcodes.POP2 : Opcodes.POP));
+            }
+            code.add(new LdcInsnNode(Integer.valueOf(color)));
+            method.instructions.insertBefore(call, code);
+            method.instructions.remove(call);
+        }
+    }
+
+    /** Whether the named class or one of the copied classes above it declares a method. */
+    private static boolean declaresMethod(Map<String, ClassNode> chain, String owner, String name, String desc) {
+        String current = owner;
+        while (current != null) {
+            ClassNode node = chain.get(current.replace('/', '.'));
+            if (node == null) {
+                return false; // the game's own class
+            }
+            for (MethodNode m : node.methods) {
+                if (m.name.equals(name) && m.desc.equals(desc)) {
+                    return true;
+                }
+            }
+            current = node.superName;
+        }
+        return false;
     }
 
     /**
@@ -673,29 +774,65 @@ public final class Ghost {
             method.instructions.insertBefore(call, slots("blockIcon", "(Ljava/lang/Object;II)" + ICON_DESCRIPTOR));
             method.instructions.remove(call);
         }
+        // getBlockTextureFromSide(side) of another block is its getIcon(side, 0)
+        List<MethodInsnNode> sides = new ArrayList<MethodInsnNode>();
+        for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+            if (insn instanceof MethodInsnNode) {
+                MethodInsnNode call = (MethodInsnNode) insn;
+                if (call.getOpcode() == Opcodes.INVOKEVIRTUAL && "(I)Lnet/minecraft/util/IIcon;".equals(call.desc)
+                    && (call.name.equals("func_149733_h") || call.name.equals("getBlockTextureFromSide"))
+                    && !chain.containsKey(call.owner.replace('/', '.')) && !call.owner.contains("$")) {
+                    sides.add(call);
+                }
+            }
+        }
+        for (MethodInsnNode call : sides) {
+            method.instructions.insertBefore(call, new InsnNode(Opcodes.ICONST_0));
+            method.instructions.insertBefore(call, slots("blockIcon", "(Ljava/lang/Object;II)" + ICON_DESCRIPTOR));
+            method.instructions.remove(call);
+        }
     }
 
     /**
      * Calls to the game's own client methods that a server no longer has (what an item or block does when its mod
      * does not override them) are replaced by what they do: hand back the stored icon, say "white", and so on.
      */
-    private static void replaceGameCalls(MethodNode method) {
+    private static void replaceGameCalls(MethodNode method, Map<String, ClassNode> chain) {
         List<MethodInsnNode> calls = new ArrayList<MethodInsnNode>();
         for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
             if (insn instanceof MethodInsnNode) {
                 MethodInsnNode call = (MethodInsnNode) insn;
-                if (call.getOpcode() == Opcodes.INVOKESPECIAL && call.owner.startsWith("net/minecraft/")
-                    && (call.owner.startsWith("net/minecraft/item/") || call.owner.startsWith("net/minecraft/block/"))) {
+                boolean game = call.owner.startsWith("net/minecraft/item/") || call.owner.startsWith("net/minecraft/block/");
+                boolean copy = chain.containsKey(call.owner.replace('/', '.'));
+                // A super call into the game's class, or a call to a method of the copy's own classes that none of
+                // them declares (so it would end up in the game's class, where a server has lost it).
+                if ((call.getOpcode() == Opcodes.INVOKESPECIAL && game)
+                    || ((call.getOpcode() == Opcodes.INVOKESPECIAL || call.getOpcode() == Opcodes.INVOKEVIRTUAL) && copy
+                    && !declaresMethod(chain, call.owner, call.name, call.desc))) {
                     calls.add(call);
                 }
             }
         }
         for (MethodInsnNode call : calls) {
-            boolean item = call.owner.startsWith("net/minecraft/item/");
             String name = call.name;
             String desc = call.desc;
+            // which game class the method belongs to follows from its name
+            boolean item = !(name.equals("func_149691_a") || name.equals("func_149741_i") || name.equals("func_149651_a")
+                || name.equals("func_149733_h") || name.equals("func_149641_N") || name.equals("registerBlockIcons")
+                || name.equals("getRenderColor") || name.equals("getBlockTextureFromSide") || name.equals("getTextureName")
+                || (name.equals("getIcon") && desc.equals("(II)Lnet/minecraft/util/IIcon;")));
             InsnList code = new InsnList();
-            if (desc.equals("(II)Lnet/minecraft/util/IIcon;") && (name.equals("func_149691_a") || name.equals("getIcon")) && !item) {
+            if (desc.equals("(I)Lnet/minecraft/util/IIcon;") && !item
+                && (name.equals("func_149733_h") || name.equals("getBlockTextureFromSide"))) {
+                code.add(new InsnNode(Opcodes.ICONST_0));
+                code.add(slots("blockIcon", "(Ljava/lang/Object;II)" + ICON_DESCRIPTOR));
+            } else if (desc.equals("()Ljava/lang/String;") && !item
+                && (name.equals("func_149641_N") || name.equals("getTextureName"))) {
+                code.add(slots("blockTextureName", "(Ljava/lang/Object;)Ljava/lang/String;"));
+            } else if (desc.equals("()Ljava/lang/String;") && item
+                && (name.equals("func_111208_A") || name.equals("getIconString"))) {
+                code.add(slots("itemIconString", "(Ljava/lang/Object;)Ljava/lang/String;"));
+            } else if (desc.equals("(II)Lnet/minecraft/util/IIcon;") && (name.equals("func_149691_a") || name.equals("getIcon")) && !item) {
                 code.add(new InsnNode(Opcodes.POP));
                 code.add(new InsnNode(Opcodes.POP));
                 code.add(slots("getBlock", "(Ljava/lang/Object;)" + ICON_DESCRIPTOR));

@@ -9,6 +9,7 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.IIcon;
+import net.minecraft.world.ColorizerGrass;
 import org.junit.jupiter.api.Test;
 import org.lwjgl.input.Keyboard;
 
@@ -294,5 +295,48 @@ class GhostTest {
 
         assertThat(((IconRegister.Named) byDamage.invokeWithArguments(copy, 0)).iconName()).isEqualTo("gemmod:single");
         assertThat(((IconRegister.Named) IconSlots.getItem(copy)).atlas()).isEqualTo(IconRegister.Atlas.BLOCKS);
+    }
+
+    // ------------------------------------------------------------------ what a server has lost
+
+    /** Takes the grass colour from the client's biome map, which a server does not have. */
+    public static class Grassy extends Item {
+        @Override
+        @SideOnly(Side.CLIENT)
+        public int getColorFromItemStack(ItemStack stack, int pass) {
+            return ColorizerGrass.getGrassColor(0.5D, 1.0D);
+        }
+    }
+
+    /** Asks itself for a picture it inherits from the game: the stored one is what the game would hand back. */
+    public static class Inherits extends Item {
+        @SideOnly(Side.CLIENT)
+        public void setUp(IIconRegister register) {
+            itemIcon = register.registerIcon("gemmod:inherited");
+        }
+
+        @SideOnly(Side.CLIENT)
+        public IIcon pick(int damage) {
+            return getIconFromDamage(damage);
+        }
+    }
+
+    @Test
+    void theGrassColourIsAFixedOneOnAServer() throws Throwable {
+        Ghost ghost = Ghost.of(Grassy.class);
+        MethodHandle color = ghost.method(MethodType.methodType(int.class, ItemStack.class, int.class),
+            "getColorFromItemStack");
+
+        assertThat(color.invokeWithArguments(ghost.instance(new Grassy()), null, 0)).isEqualTo(0x7CBD6B);
+    }
+
+    @Test
+    void aCallToAMethodTheClassOnlyInheritsReadsTheStoredIcon() throws Throwable {
+        Ghost ghost = Ghost.of(Inherits.class);
+        Object copy = registered(ghost, new Inherits(), "setUp", IconRegister.Atlas.ITEMS);
+
+        MethodHandle pick = ghost.method(MethodType.methodType(IIcon.class, int.class), "pick");
+
+        assertThat(((IconRegister.Named) pick.invokeWithArguments(copy, 0)).iconName()).isEqualTo("gemmod:inherited");
     }
 }

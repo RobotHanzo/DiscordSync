@@ -143,4 +143,28 @@ class ModIconProvidersTest {
     void somethingThatIsNotAContainerGivesNothing() {
         assertThat(GregTechIcons.container(new Object(), false)).isNull();
     }
+
+    @Test
+    void aTextureSetFactoryCallBecomesAContainerNamingTheSetAndTheNoSetFallback() {
+        Object container = GregTechIcons.make("textureSet", false, new String[] {"gregtech", "METALLIC", "/dust"});
+
+        IIcon icon = GregTechIcons.container(container, false);
+        IIcon overlay = GregTechIcons.container(container, true);
+
+        assertThat(((IconRegister.Named) icon).iconName())
+            .isEqualTo("gregtech:materialicons/METALLIC/dust|gregtech:materialicons/NONE/dust");
+        assertThat(((IconRegister.Named) overlay).iconName())
+            .isEqualTo("gregtech:materialicons/METALLIC/dust_OVERLAY|gregtech:materialicons/NONE/dust_OVERLAY");
+        assertThat(((IconRegister.Named) icon).atlas()).isEqualTo(IconRegister.Atlas.ITEMS);
+    }
+
+    @Test
+    void aCustomFactoryCallOnABlockIsDrawnFromTheBlockAtlas() {
+        Object container = GregTechIcons.make("custom", true, new String[] {"gregtech", "iconsets/MORTAR"});
+
+        IIcon icon = GregTechIcons.container(container, false);
+
+        assertThat(((IconRegister.Named) icon).iconName()).isEqualTo("gregtech:iconsets/MORTAR");
+        assertThat(((IconRegister.Named) icon).atlas()).isEqualTo(IconRegister.Atlas.BLOCKS);
+    }
 }

@@ -20,9 +20,12 @@ public final class IconSlots {
         IIcon blockIcon(Object block, int side, int meta);
     }
 
-    /** Reads the textures out of a mod's icon container (GregTech's {@code IIconContainer}). */
+    /** Reads the textures out of a mod's icon container (GregTech's {@code IIconContainer}) and makes new ones. */
     public interface Containers {
         IIcon icon(Object container, boolean overlay);
+
+        /** A container for GregTech's factory call {@code method} ({@code textureSet} or {@code custom}). */
+        Object create(String method, boolean blocks, String... arguments);
     }
 
     private static volatile Delegate delegate;
@@ -42,6 +45,50 @@ public final class IconSlots {
     public static IIcon containerIcon(Object container) {
         Containers reader = containers;
         return container == null || reader == null ? null : reader.icon(container, false);
+    }
+
+    public static Object gtItemTextureSet(String domain, String set, String prefix) {
+        return container("textureSet", false, domain, set, prefix);
+    }
+
+    public static Object gtItemTextureSetWithRegister(String domain, String set, String prefix, Object register) {
+        return container("textureSet", false, domain, set, prefix);
+    }
+
+    public static Object gtBlockTextureSet(String domain, String set, String prefix) {
+        return container("textureSet", true, domain, set, prefix);
+    }
+
+    public static Object gtBlockTextureSetWithRegister(String domain, String set, String prefix, Object register) {
+        return container("textureSet", true, domain, set, prefix);
+    }
+
+    public static Object gtItemCustom(String domain, String name) {
+        return container("custom", false, domain, name);
+    }
+
+    private static Object container(String method, boolean blocks, String... arguments) {
+        Containers maker = containers;
+        return maker == null ? null : maker.create(method, blocks, arguments);
+    }
+
+    /** What {@code Block.getTextureName()} gives: the name the block was built with. */
+    public static String blockTextureName(Object block) {
+        return field(block, net.minecraft.block.Block.class, "textureName", "field_149768_d");
+    }
+
+    /** What {@code Item.getIconString()} gives. */
+    public static String itemIconString(Object item) {
+        return field(item, net.minecraft.item.Item.class, "iconString", "field_111218_cA");
+    }
+
+    private static String field(Object owner, Class<?> type, String mcp, String srg) {
+        try {
+            Object value = cpw.mods.fml.relauncher.ReflectionHelper.findField(type, mcp, srg).get(owner);
+            return value instanceof String ? (String) value : null;
+        } catch (Exception | LinkageError e) {
+            return null;
+        }
     }
 
     public static IIcon containerOverlay(Object container) {

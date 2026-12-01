@@ -28,6 +28,11 @@ final class GregTechIcons {
             public IIcon icon(Object container, boolean overlay) {
                 return GregTechIcons.container(container, overlay);
             }
+
+            @Override
+            public Object create(String method, boolean blocks, String... arguments) {
+                return GregTechIcons.make(method, blocks, arguments);
+            }
         });
     }
 
@@ -38,9 +43,72 @@ final class GregTechIcons {
     static void install() {
     }
 
+    /** What a container made by {@link #make} remembers: the texture names it stands for. */
+    private static final class Names implements java.lang.reflect.InvocationHandler {
+        final String name;
+        final String overlay;
+        final String fallback;
+        final String fallbackOverlay;
+        final boolean blocks;
+
+        Names(String name, String fallback, boolean blocks) {
+            this.name = name;
+            this.overlay = name + "_OVERLAY";
+            this.fallback = fallback;
+            this.fallbackOverlay = fallback == null ? null : fallback + "_OVERLAY";
+            this.blocks = blocks;
+        }
+
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] args) {
+            if (method.getName().equals("toString")) {
+                return "IIconContainer[" + name + "]";
+            }
+            if (method.getName().equals("hashCode")) {
+                return System.identityHashCode(proxy);
+            }
+            if (method.getName().equals("equals")) {
+                return proxy == args[0];
+            }
+            Class<?> type = method.getReturnType();
+            return type == boolean.class ? (Object) Boolean.FALSE : type == int.class ? (Object) Integer.valueOf(0) : null;
+        }
+    }
+
+    /**
+     * An {@code IIconContainer} for one of GregTech's factory calls: a texture set picture ({@code domain}, set name,
+     * file prefix), with the "no set" picture as its fallback, or a custom one. It answers nothing itself; the names
+     * are read back by {@link #container}.
+     */
+    static Object make(String method, boolean blocks, String[] arguments) {
+        try {
+            String name;
+            String fallback = null;
+            if (method.equals("textureSet")) {
+                name = arguments[0] + ":materialicons/" + arguments[1] + arguments[2];
+                fallback = arguments[0] + ":materialicons/NONE" + arguments[2];
+            } else {
+                name = arguments[0] + ":" + arguments[1];
+            }
+            Class<?> type = Class.forName("gregtech.api.interfaces.IIconContainer", false, GregTechIcons.class.getClassLoader());
+            return java.lang.reflect.Proxy.newProxyInstance(GregTechIcons.class.getClassLoader(), new Class<?>[] {type},
+                new Names(name, fallback, blocks));
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
     /** The picture an {@code IIconContainer} stands for, as an icon that knows its name. */
     static IIcon container(Object container, boolean overlay) {
         try {
+            if (java.lang.reflect.Proxy.isProxyClass(container.getClass())
+                && java.lang.reflect.Proxy.getInvocationHandler(container) instanceof Names) {
+                Names names = (Names) java.lang.reflect.Proxy.getInvocationHandler(container);
+                String main = overlay ? names.overlay : names.name;
+                String second = overlay ? names.fallbackOverlay : names.fallback;
+                return IconRegister.icon(names.blocks ? IconRegister.Atlas.BLOCKS : IconRegister.Atlas.ITEMS,
+                    second == null ? main : main + "|" + second);
+            }
             String cls = container.getClass().getName();
             IconRegister.Atlas atlas = cls.contains(".blocks.") || cls.contains("BlockIcons")
                 ? IconRegister.Atlas.BLOCKS : IconRegister.Atlas.ITEMS;
