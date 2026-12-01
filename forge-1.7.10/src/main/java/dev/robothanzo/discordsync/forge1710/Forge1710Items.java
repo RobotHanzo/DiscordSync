@@ -1,0 +1,97 @@
+package dev.robothanzo.discordsync.forge1710;
+
+import dev.robothanzo.discordsync.core.item.ItemSnapshot;
+import dev.robothanzo.discordsync.core.platform.ItemSupport;
+import dev.robothanzo.discordsync.core.platform.PlatformLogger;
+import dev.robothanzo.discordsync.core.platform.PlatformPlayer;
+import dev.robothanzo.discordsync.core.text.McColor;
+import dev.robothanzo.discordsync.core.text.TextUtil;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.Items;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+
+import java.util.Optional;
+
+/**
+ * Item sharing for 1.7.10: reads the held stack on the server thread and describes it for the core. Everything that
+ * the game only offers on the client (tooltip, icon textures) is rebuilt in {@link ItemTooltips} and
+ * {@link ItemIcons}; the pictures themselves are drawn by the core's classic renderer, which matches 1.7.10's look.
+ */
+final class Forge1710Items implements ItemSupport {
+
+    private final PlatformLogger logger;
+
+    Forge1710Items(PlatformLogger logger) {
+        this.logger = logger;
+    }
+
+    @Override
+    public Optional<ItemSnapshot> heldItem(PlatformPlayer player) {
+        if (!(player instanceof ForgePlayer)) {
+            return Optional.empty();
+        }
+        return heldItem(((ForgePlayer) player).handle());
+    }
+
+    /** Server thread only. */
+    Optional<ItemSnapshot> heldItem(EntityPlayerMP player) {
+        ItemStack stack = player.getHeldItem();
+        if (stack == null || stack.getItem() == null || stack.stackSize <= 0) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(snapshot(player, stack));
+        } catch (RuntimeException e) {
+            logger.warn("Could not read " + stack.getItem().getClass().getName() + " for chat: " + e);
+            return Optional.empty();
+        }
+    }
+
+    ItemSnapshot snapshot(EntityPlayerMP player, ItemStack stack) {
+        Item item = stack.getItem();
+        Object registry = Item.itemRegistry.getNameForObject(item);
+        String id = registry == null ? item.getClass().getName() : registry.toString();
+
+        McColor rarity = McColor.WHITE;
+        try {
+            rarity = McColor.valueOf(stack.getRarity().rarityColor.name());
+        } catch (IllegalArgumentException | NullPointerException ignored) {
+            // a mod's rarity that is not one of the 16 colors is shown white
+        }
+
+        ItemSnapshot.Builder builder = ItemSnapshot.builder(id, plainName(stack, id))
+            .count(stack.stackSize)
+            .rarityColor(rarity)
+            .icon(ItemIcons.resolve(stack))
+            .glint(hasGlint(stack, item))
+            .modName(ModNames.displayName(id))
+            .hoverPayload(stack.writeToNBT(new NBTTagCompound()).toString());
+        if (item.showDurabilityBar(stack)) {
+            builder.damage(item.getDurabilityForDisplay(stack));
+        }
+        for (String line : ItemTooltips.build(player, stack, rarity, logger)) {
+            builder.tooltipLine(line);
+        }
+        return builder.build();
+    }
+
+    private static String plainName(ItemStack stack, String fallback) {
+        try {
+            String name = TextUtil.stripFormatting(stack.getDisplayName()).trim();
+            return name.isEmpty() ? fallback : name;
+        } catch (RuntimeException e) {
+            return fallback;
+        }
+    }
+
+    /**
+     * Whether the item shimmers. {@code Item.hasEffect} is client-only, so this repeats vanilla's rule: enchanted
+     * items, plus the few items that always shimmer.
+     */
+    private static boolean hasGlint(ItemStack stack, Item item) {
+        return stack.isItemEnchanted() || item == Items.enchanted_book || item == Items.experience_bottle
+            || item == Items.nether_star || (item == Items.golden_apple && stack.getItemDamage() > 0);
+    }
+}

@@ -3,18 +3,36 @@ package dev.robothanzo.discordsync.core.discord;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /** A chat message received from Discord, already reduced to what the bridge needs. */
 public final class DiscordMessage {
 
     /** A file attached to the message. */
     public static final class Attachment {
+        private static final Pattern READABLE_IMAGE =
+            Pattern.compile(".*\\.(png|jpe?g|jpe|gif|bmp)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+        private static final Pattern READABLE_TYPE =
+            Pattern.compile("image/(png|jpeg|gif|bmp)", Pattern.CASE_INSENSITIVE);
+
         private final String name;
         private final String url;
+        private final String contentType;
+        private final long size;
 
         public Attachment(String name, String url) {
+            this(name, url, null, -1);
+        }
+
+        /**
+         * @param contentType the MIME type Discord reports, or {@code null}
+         * @param size        the size in bytes, or {@code -1} when unknown
+         */
+        public Attachment(String name, String url, String contentType, long size) {
             this.name = name;
             this.url = url;
+            this.contentType = contentType;
+            this.size = size;
         }
 
         public String name() {
@@ -23,6 +41,27 @@ public final class DiscordMessage {
 
         public String url() {
             return url;
+        }
+
+        /** The MIME type Discord reports, or {@code null}. */
+        public String contentType() {
+            return contentType;
+        }
+
+        /** The size in bytes, or {@code -1} when unknown. */
+        public long size() {
+            return size;
+        }
+
+        /**
+         * Whether this is a picture the server can turn into a map: PNG, JPEG, GIF or BMP. (WebP and the like cannot be
+         * decoded by Java without extra libraries, so offering them would only lead to an error.)
+         */
+        public boolean isMapImage() {
+            if (READABLE_IMAGE.matcher(name).matches()) {
+                return true;
+            }
+            return contentType != null && READABLE_TYPE.matcher(contentType).matches();
         }
     }
 

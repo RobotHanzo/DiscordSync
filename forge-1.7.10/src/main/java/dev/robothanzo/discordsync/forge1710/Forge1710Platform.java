@@ -1,7 +1,11 @@
 package dev.robothanzo.discordsync.forge1710;
 
+import dev.robothanzo.discordsync.core.assets.AssetSource;
+import dev.robothanzo.discordsync.core.assets.ClassLoaderAssetSource;
 import dev.robothanzo.discordsync.core.platform.CrashReportSummary;
 import dev.robothanzo.discordsync.core.platform.CrashReports;
+import dev.robothanzo.discordsync.core.platform.ItemSupport;
+import dev.robothanzo.discordsync.core.platform.MapSupport;
 import dev.robothanzo.discordsync.core.platform.Platform;
 import dev.robothanzo.discordsync.core.platform.PlatformLogger;
 import dev.robothanzo.discordsync.core.platform.PlatformPlayer;
@@ -40,6 +44,8 @@ final class Forge1710Platform implements Platform {
     private final Queue<Runnable> tasks = new ConcurrentLinkedQueue<Runnable>();
     private final ConcurrentHashMap<UUID, EntityPlayerMP> playersByUuid = new ConcurrentHashMap<UUID, EntityPlayerMP>();
     private final ConcurrentHashMap<String, EntityPlayerMP> playersByName = new ConcurrentHashMap<String, EntityPlayerMP>();
+    private final Forge1710Maps maps;
+    private final Forge1710Items items;
 
     private volatile ServerStatus status = ServerStatus.empty();
     private int ticksSinceStatus;
@@ -47,6 +53,8 @@ final class Forge1710Platform implements Platform {
     Forge1710Platform(MinecraftServer server, Path dataDirectory) {
         this.server = server;
         this.dataDirectory = dataDirectory;
+        this.maps = new Forge1710Maps(server, logger);
+        this.items = new Forge1710Items(logger);
     }
 
     // ------------------------------------------------------------------ Platform
@@ -130,6 +138,29 @@ final class Forge1710Platform implements Platform {
     @Override
     public Optional<CrashReportSummary> findCrashReport(long sinceEpochMillis) {
         return CrashReports.findLatest(Paths.get("crash-reports"), sinceEpochMillis);
+    }
+
+    @Override
+    public Optional<MapSupport> mapSupport() {
+        return Optional.<MapSupport>of(maps);
+    }
+
+    @Override
+    public Optional<ItemSupport> itemSupport() {
+        return Optional.<ItemSupport>of(items);
+    }
+
+    /**
+     * Forge puts every installed mod on one class loader, and a mod's textures sit next to its classes in its jar, so
+     * asking that loader finds the icons of every modded item.
+     */
+    @Override
+    public Optional<AssetSource> modAssets() {
+        return Optional.<AssetSource>of(new ClassLoaderAssetSource(Forge1710Platform.class.getClassLoader()));
+    }
+
+    Forge1710Items items() {
+        return items;
     }
 
     // ------------------------------------------------------------------ server thread hooks

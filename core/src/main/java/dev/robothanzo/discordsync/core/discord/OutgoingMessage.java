@@ -58,26 +58,52 @@ public final class OutgoingMessage {
         }
     }
 
+    /** A file sent along with the message (a rendered picture). */
+    public static final class Attachment {
+        private final String name;
+        private final byte[] data;
+
+        public Attachment(String name, byte[] data) {
+            this.name = name;
+            this.data = data;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public byte[] data() {
+            return data;
+        }
+    }
+
     private final String content;
     private final Embed embed;
     private final Set<String> mentionUserIds;
+    private final List<Attachment> attachments;
 
-    private OutgoingMessage(String content, Embed embed, Set<String> mentionUserIds) {
+    private OutgoingMessage(String content, Embed embed, Set<String> mentionUserIds, List<Attachment> attachments) {
         this.content = content == null ? "" : content;
         this.embed = embed;
         this.mentionUserIds = mentionUserIds;
+        this.attachments = Collections.unmodifiableList(new ArrayList<Attachment>(attachments));
     }
 
     public static OutgoingMessage text(String content) {
-        return new OutgoingMessage(content, null, Collections.<String>emptySet());
+        return new OutgoingMessage(content, null, Collections.<String>emptySet(), Collections.<Attachment>emptyList());
     }
 
     public static OutgoingMessage text(String content, Set<String> mentionUserIds) {
-        return new OutgoingMessage(content, null, Collections.unmodifiableSet(new LinkedHashSet<String>(mentionUserIds)));
+        return text(content, mentionUserIds, Collections.<Attachment>emptyList());
+    }
+
+    public static OutgoingMessage text(String content, Set<String> mentionUserIds, List<Attachment> attachments) {
+        return new OutgoingMessage(content, null, Collections.unmodifiableSet(new LinkedHashSet<String>(mentionUserIds)),
+            attachments);
     }
 
     public static OutgoingMessage embed(Embed embed) {
-        return new OutgoingMessage("", embed, Collections.<String>emptySet());
+        return new OutgoingMessage("", embed, Collections.<String>emptySet(), Collections.<Attachment>emptyList());
     }
 
     public String content() {
@@ -91,5 +117,10 @@ public final class OutgoingMessage {
 
     public Set<String> mentionUserIds() {
         return mentionUserIds;
+    }
+
+    /** Files to upload with the message; usually empty. */
+    public List<Attachment> attachments() {
+        return attachments;
     }
 }

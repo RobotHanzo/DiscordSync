@@ -42,6 +42,9 @@ public final class Options {
         section("topic", "Channel topic", "Show live server info in a channel's topic line.");
         section("chat", "Chat", "Two-way chat bridge.");
         section("webhook", "Webhook", "Send Minecraft chat through a webhook so each message shows the player's name and head.");
+        section("items", "Item sharing", "Players type [item] in chat to show the item they hold, in game and in Discord.");
+        section("images", "Discord images", "View images posted in Discord on in-game maps.");
+        section("assets", "Textures", "Where Minecraft's textures and font come from, for pictures of items.");
         section("events", "Event messages", "Messages posted to Discord for server and player events.");
         section("linking", "Account linking", "Link Minecraft accounts to Discord accounts, optionally as a whitelist.");
         section("monitoring", "Monitoring", "Crash and freeze detection.");
@@ -151,6 +154,57 @@ public final class Options {
             + "             https://api.mineatar.io/face/{uuid-nodash}?scale=16");
     public static final ConfigOption<String> WEBHOOK_USERNAME = opt("webhook.username-format", Codecs.STRING, "{player}",
         "The name shown on webhook messages. Placeholders: {player}");
+
+    // ------------------------------------------------------------------ items
+
+    public static final ConfigOption<Boolean> ITEMS_ENABLED = opt("items.enabled", Codecs.BOOLEAN, true,
+        "Replace the token below with the item in the player's hand: a hoverable item in game, and the item's name\n"
+            + "plus a picture of it in Discord.");
+    public static final ConfigOption<String> ITEMS_TOKEN = opt("items.token", Codecs.STRING, "[item]",
+        "The text a player types to show their item. Not case sensitive. Leave empty to turn item sharing off.");
+    public static final ConfigOption<Boolean> ITEMS_DISCORD_IMAGES = opt("items.discord-images", Codecs.BOOLEAN, true,
+        "Attach pictures of the shared item to the Discord message. Needs Minecraft's textures (see the assets section);\n"
+            + "without them only the item's name is sent.");
+    public static final ConfigOption<Boolean> ITEMS_ICON = opt("items.render-icon", Codecs.BOOLEAN, true,
+        "Draw the item's icon, as it looks in an inventory.");
+    public static final ConfigOption<Boolean> ITEMS_TOOLTIP = opt("items.render-tooltip", Codecs.BOOLEAN, true,
+        "Draw the item's description (name, enchantments, lore...) like the tooltip you see when hovering it in game.");
+    public static final ConfigOption<Boolean> ITEMS_SHOW_MOD = opt("items.show-mod-name", Codecs.BOOLEAN, true,
+        "Add the name of the mod an item comes from as the last line of its description (in blue italics, like\n"
+            + "NEI, Waila and Jade do). Vanilla items have no such line.");
+    public static final ConfigOption<Boolean> ITEMS_COMBINE = opt("items.combine-images", Codecs.BOOLEAN, true,
+        "Put the icon and the description into one picture. Off sends two pictures, which Discord shows side by side\n"
+            + "and may crop.");
+    public static final ConfigOption<Integer> ITEMS_ICON_SCALE = opt("items.icon-scale", Codecs.integer(1, 16), 6,
+        "How large the icon is drawn: pixels per game pixel (an icon is 16 game pixels wide).");
+    public static final ConfigOption<Integer> ITEMS_TOOLTIP_SCALE = opt("items.tooltip-scale", Codecs.integer(1, 8), 3,
+        "How large the description is drawn, like Minecraft's GUI scale.");
+
+    // ------------------------------------------------------------------ images
+
+    public static final ConfigOption<Boolean> IMAGES_ENABLED = opt("images.enabled", Codecs.BOOLEAN, true,
+        "Offer images posted in Discord as in-game maps: a [map] button next to each image in chat, and /discord map.");
+    public static final ConfigOption<Integer> IMAGES_MAX_SIZE = opt("images.max-size-mb", Codecs.integer(1, 25), 8,
+        "Images larger than this many megabytes are not offered as maps.");
+    public static final ConfigOption<ImageFit> IMAGES_FIT = opt("images.fit", Codecs.enumeration(ImageFit.class),
+        ImageFit.FIT,
+        "How a picture that is not square is placed on the square map: FIT shows all of it (blank bars remain),\n"
+            + "FILL crops to the square, STRETCH distorts it to fill.");
+    public static final ConfigOption<Boolean> IMAGES_DITHER = opt("images.dither", Codecs.BOOLEAN, true,
+        "Blend neighbouring colors to imitate the many colors a map cannot show. Best for photos; turn off for flat\n"
+            + "artwork and screenshots with large single-color areas.");
+    public static final ConfigOption<Integer> IMAGES_COOLDOWN = opt("images.cooldown-seconds",
+        Codecs.integer(0, 300), 3, "Seconds a player must wait between two image requests.");
+
+    // ------------------------------------------------------------------ assets
+
+    public static final ConfigOption<Boolean> ASSETS_DOWNLOAD = opt("assets.download-client", Codecs.BOOLEAN, true,
+        "Download Minecraft's official client jar from Mojang once (a few MB, kept next to this file) to get the textures\n"
+            + "and the font that item pictures are made from. Turn off on a server without internet access and add the\n"
+            + "jar (from a Minecraft launcher's versions folder) to assets.resource-packs instead.");
+    public static final ConfigOption<List<String>> ASSETS_PACKS = opt("assets.resource-packs", Codecs.STRING_LIST, NONE,
+        "Extra resource packs or client jars (.zip or .jar; a path relative to this file's folder, or absolute).\n"
+            + "They are searched before the downloaded jar, so a texture pack changes how item pictures look.");
 
     // ------------------------------------------------------------------ events
 

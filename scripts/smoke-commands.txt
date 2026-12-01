@@ -28,6 +28,12 @@ discord whois Nobody
 discord link
 discord nonsense
 
+# the image/map command (a console cannot hold a map) and the item sharing / images / assets config sections
+discord map
+discord config items
+discord config images
+discord config assets
+
 # reload re-reads the file and restarts the Discord connection (a fake token is rejected by Discord within seconds)
 discord reload
 sleep 8

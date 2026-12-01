@@ -1,5 +1,6 @@
 package dev.robothanzo.discordsync.core.platform;
 
+import dev.robothanzo.discordsync.core.assets.AssetSource;
 import dev.robothanzo.discordsync.core.text.McText;
 
 import java.nio.file.Path;
@@ -51,4 +52,29 @@ public interface Platform {
 
     /** The newest crash report written at or after {@code sinceEpochMillis}, if the platform keeps them. */
     Optional<CrashReportSummary> findCrashReport(long sinceEpochMillis);
+
+    // ------------------------------------------------------------------ optional capabilities
+
+    /**
+     * Showing Discord images on in-game maps. Empty when this platform cannot (the {@code [map]} buttons and
+     * {@code /discord map} are then unavailable).
+     */
+    default Optional<MapSupport> mapSupport() {
+        return Optional.empty();
+    }
+
+    /**
+     * Sharing the held item with {@code [item]}. Empty when this platform cannot (the token is then left alone).
+     */
+    default Optional<ItemSupport> itemSupport() {
+        return Optional.empty();
+    }
+
+    /**
+     * The textures that ship with the installed mods (on a modded server that is every mod's own resources), used for
+     * item pictures. Vanilla textures are not expected here; they are downloaded or supplied as a resource pack.
+     */
+    default Optional<AssetSource> modAssets() {
+        return Optional.empty();
+    }
 }

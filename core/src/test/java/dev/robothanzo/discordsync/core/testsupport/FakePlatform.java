@@ -1,6 +1,9 @@
 package dev.robothanzo.discordsync.core.testsupport;
 
+import dev.robothanzo.discordsync.core.assets.AssetSource;
 import dev.robothanzo.discordsync.core.platform.CrashReportSummary;
+import dev.robothanzo.discordsync.core.platform.ItemSupport;
+import dev.robothanzo.discordsync.core.platform.MapSupport;
 import dev.robothanzo.discordsync.core.platform.Platform;
 import dev.robothanzo.discordsync.core.platform.PlatformLogger;
 import dev.robothanzo.discordsync.core.platform.PlatformPlayer;
@@ -33,6 +36,10 @@ public final class FakePlatform implements Platform {
     public volatile boolean onlineMode = true;
     public volatile Optional<CrashReportSummary> crashReport = Optional.empty();
     public volatile List<String> consoleOutput = Arrays.asList("There are 0/20 players online:");
+    /** Capabilities a test switches on; none by default, like a platform that cannot do them. */
+    public volatile MapSupport maps;
+    public volatile ItemSupport items;
+    public volatile AssetSource mods;
 
     public FakePlatform(Path dataDir) {
         this.dataDir = dataDir;
@@ -75,9 +82,17 @@ public final class FakePlatform implements Platform {
         return onlineMode;
     }
 
+    /** When set, server-thread tasks wait in {@link #deferred} until a test runs them. */
+    public volatile boolean deferServerThread;
+    public final List<Runnable> deferred = new CopyOnWriteArrayList<Runnable>();
+
     @Override
     public void runOnServerThread(Runnable task) {
-        task.run();
+        if (deferServerThread) {
+            deferred.add(task);
+        } else {
+            task.run();
+        }
     }
 
     @Override
@@ -114,6 +129,21 @@ public final class FakePlatform implements Platform {
     @Override
     public Optional<CrashReportSummary> findCrashReport(long sinceEpochMillis) {
         return crashReport;
+    }
+
+    @Override
+    public Optional<MapSupport> mapSupport() {
+        return Optional.ofNullable(maps);
+    }
+
+    @Override
+    public Optional<ItemSupport> itemSupport() {
+        return Optional.ofNullable(items);
+    }
+
+    @Override
+    public Optional<AssetSource> modAssets() {
+        return Optional.ofNullable(mods);
     }
 
     /** The plain text of every broadcast, in order. */

@@ -32,6 +32,7 @@ import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 import net.dv8tion.jda.api.requests.CloseCode;
 import net.dv8tion.jda.api.requests.GatewayIntent;
+import net.dv8tion.jda.api.utils.FileUpload;
 import net.dv8tion.jda.api.utils.MemberCachePolicy;
 import net.dv8tion.jda.api.utils.messages.MessageCreateBuilder;
 import net.dv8tion.jda.api.utils.messages.MessageCreateData;
@@ -204,6 +205,10 @@ public final class JdaDiscordGateway implements DiscordGateway {
         }
         if (message.embed() != null) {
             builder.setEmbeds(toEmbed(message.embed()));
+            any = true;
+        }
+        for (OutgoingMessage.Attachment attachment : message.attachments()) {
+            builder.addFiles(FileUpload.fromData(attachment.data(), attachment.name()));
             any = true;
         }
         if (!any) {
@@ -457,7 +462,8 @@ public final class JdaDiscordGateway implements DiscordGateway {
 
             List<DiscordMessage.Attachment> attachments = new ArrayList<DiscordMessage.Attachment>();
             for (Message.Attachment attachment : message.getAttachments()) {
-                attachments.add(new DiscordMessage.Attachment(attachment.getFileName(), attachment.getUrl()));
+                attachments.add(new DiscordMessage.Attachment(attachment.getFileName(), attachment.getUrl(),
+                    attachment.getContentType(), attachment.getSize()));
             }
             String replyTo = null;
             Message referenced = message.getReferencedMessage();

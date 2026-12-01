@@ -8,12 +8,18 @@ import dev.robothanzo.discordsync.core.http.HttpTransport;
 import dev.robothanzo.discordsync.core.platform.PlatformLogger;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -30,12 +36,38 @@ public final class WebhookClient {
         private final String avatarUrl;
         private final String content;
         private final Set<String> mentionUserIds;
+        private final CompletableFuture<List<OutgoingMessage.Attachment>> attachments;
 
         public Message(String username, String avatarUrl, String content, Set<String> mentionUserIds) {
+            this(username, avatarUrl, content, mentionUserIds, null);
+        }
+
+        /**
+         * @param attachments pictures that are still being made, or {@code null}. The delivery thread waits for them
+         *                    (a little while) instead of the caller, so messages keep their order, and posts the text
+         *                    on its own if they fail or take too long.
+         */
+        public Message(String username, String avatarUrl, String content, Set<String> mentionUserIds,
+                       CompletableFuture<List<OutgoingMessage.Attachment>> attachments) {
             this.username = username;
             this.avatarUrl = avatarUrl;
             this.content = content;
             this.mentionUserIds = mentionUserIds;
+            this.attachments = attachments;
+        }
+
+        List<OutgoingMessage.Attachment> awaitAttachments() {
+            if (attachments == null) {
+                return Collections.<OutgoingMessage.Attachment>emptyList();
+            }
+            try {
+                return attachments.get(ATTACHMENT_WAIT_SECONDS, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return Collections.<OutgoingMessage.Attachment>emptyList();
+            } catch (ExecutionException | TimeoutException | CancellationException e) {
+                return Collections.<OutgoingMessage.Attachment>emptyList();
+            }
         }
     }
 
@@ -43,6 +75,7 @@ public final class WebhookClient {
     private static final int MAX_ATTEMPTS = 4;
     private static final int MAX_QUEUED = 200;
     private static final int MAX_CONTENT = 2000;
+    private static final long ATTACHMENT_WAIT_SECONDS = 10;
 
     private final HttpTransport http;
     private final PlatformLogger logger;
@@ -89,8 +122,13 @@ public final class WebhookClient {
 
     private void deliver(String url, Message message) throws IOException, InterruptedException {
         String body = toJson(message);
+        List<HttpTransport.FilePart> files = new ArrayList<HttpTransport.FilePart>();
+        for (OutgoingMessage.Attachment attachment : message.awaitAttachments()) {
+            files.add(new HttpTransport.FilePart(attachment.name(), "image/png", attachment.data()));
+        }
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-            HttpTransport.Response response = http.postJson(url, body);
+            HttpTransport.Response response = files.isEmpty() ? http.postJson(url, body)
+                : http.postMultipart(url, body, files);
             if (response.isSuccess()) {
                 return;
             }

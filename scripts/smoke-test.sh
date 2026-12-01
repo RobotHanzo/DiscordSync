@@ -85,6 +85,15 @@ expect "reset restores the default"                 "presence.text = {online}/{m
 expect "lists can be edited"                        "discord.admin-role-ids = 123456789012345678"
 expect "unknown subcommands are explained"          "Unknown subcommand 'nonsense'"
 
+# item pictures: the real Minecraft client is fetched from Mojang, checked, and turned into a texture/font library
+expect "the Minecraft client was fetched and verified" "client saved as client-1.7.10.jar"
+expect "item pictures became ready"                 "Item pictures are ready"
+expect "/discord status reports item pictures"      "Item pictures: ready"
+expect "/discord map is wired in"                   "Only players can hold a map"
+expect "the item sharing settings render"           "Item sharing"
+expect "the image settings render"                  "Discord images"
+expect "the texture settings render"                "Textures"
+
 # reload: the file the mod itself wrote must be accepted again, and Discord must be contacted over HTTPS
 expect "reload accepts the file the mod wrote"      "Configuration reloaded"
 reject "reload did not reject its own file"         "The configuration has errors"
