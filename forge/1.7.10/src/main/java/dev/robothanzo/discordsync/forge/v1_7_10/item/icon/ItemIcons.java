@@ -106,6 +106,12 @@ public final class ItemIcons {
         int meta = stack.getItemDamage();
         Block block = Block.getBlockFromItem(item);
         try {
+            if (modIcons && registry.startsWith("StevesCarts:")) {
+                IconSpec cart = StevesCartsIcons.resolve(registry, stack, textures(item.getClass(), registry));
+                if (cart != null) {
+                    return cart;
+                }
+            }
             if (block != null && block != Blocks.air) {
                 return block(block, stack, registry, meta, textures(block.getClass(), registry), modIcons);
             }
@@ -158,14 +164,12 @@ public final class ItemIcons {
         String unlocalized = item.getUnlocalizedName();
         String variant = vanilla ? null : variantName(stack, unlocalized);
         Layer guess = Layer.of(itemCandidates(registry, iconName(item), unlocalized, variant, textures));
-        if (!vanilla && modIcons && TinkersIcons.isTool(item)) {
-            IconSpec tool = TinkersIcons.tool(item, stack, textures);
+        if (!vanilla && modIcons) {
+            IconSpec tool = TinkersIcons.resolve(item, stack, textures);
             if (tool != null) {
                 return tool;
             }
-        }
-        if (!vanilla && modIcons) {
-            IconSpec tool = GregTechIcons.tool(item, stack, textures);
+            tool = GregTechIcons.tool(item, stack, textures);
             if (tool != null) {
                 return withGuesses(tool, sprite(guess));
             }

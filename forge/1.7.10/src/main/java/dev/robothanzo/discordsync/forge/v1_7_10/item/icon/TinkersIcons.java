@@ -26,6 +26,7 @@ import java.util.Set;
 final class TinkersIcons {
 
     private static final String TOOL_CORE = "tconstruct.library.tools.ToolCore";
+    private static final String TOOL_PART = "tconstruct.library.tools.DynamicToolPart";
     private static final int HEAD = 0;
     private static final int HEAD_BROKEN = 1;
     private static final int HANDLE = 2;
@@ -37,12 +38,58 @@ final class TinkersIcons {
 
     /** Whether this item is a Tinkers' tool. */
     static boolean isTool(Item item) {
+        return extendsType(item, TOOL_CORE);
+    }
+
+    private static boolean extendsType(Item item, String name) {
         for (Class<?> c = item.getClass(); c != null; c = c.getSuperclass()) {
-            if (c.getName().equals(TOOL_CORE)) {
+            if (c.getName().equals(name)) {
                 return true;
             }
         }
         return false;
+    }
+
+    static IconSpec resolve(Item item, ItemStack stack, List<ModTextures.Root> textures) {
+        if (isTool(item)) {
+            return tool(item, stack, textures);
+        }
+        return extendsType(item, TOOL_PART) ? part(item, stack, textures) : null;
+    }
+
+    /** Crafting parts use a material-specific sprite or a material tint on the blank part. */
+    private static IconSpec part(Item item, ItemStack stack, List<ModTextures.Root> textures) {
+        try {
+            Class<?> type = item.getClass();
+            String domain = (String) type.getField("modTexPrefix").get(item);
+            String folder = (String) type.getField("folder").get(item);
+            String suffix = (String) type.getField("texture").get(item);
+            int id = (Integer) call(item, "getMaterialID", int.class, stack);
+            Class<?> customMaterial = (Class<?>) type.getField("customMaterialClass").get(item);
+            Object material = material(item, id);
+            String name = materialName(material);
+            List<String> homes = java.util.Collections.singletonList(domain);
+            if (name != null) {
+                List<String> dedicated = find(textures, domain + ":" + folder + name + suffix, homes);
+                if (!dedicated.isEmpty()) {
+                    return IconSpec.sprite(Layer.of(dedicated.toArray(new String[0])));
+                }
+            }
+            String[] blank = IconReplay.candidates("items", domain + ":" + folder + suffix, homes, textures);
+            if (customMaterial != null) {
+                ClassLoader loader = type.getClassLoader();
+                Object custom = MethodHandles.lookup().findStatic(registry(loader), "getCustomMaterial",
+                    MethodType.methodType(Class.forName("tconstruct.library.tools.CustomMaterial", false, loader),
+                        int.class, Class.class)).invoke(id, customMaterial);
+                if (custom != null) {
+                    return IconSpec.sprite(Layer.tinted(custom.getClass().getField("color").getInt(custom), blank));
+                }
+            }
+            return IconSpec.sprite(material == null ? Layer.of(blank)
+                : Layer.tinted(material.getClass().getField("primaryColor").getInt(material), blank));
+        } catch (Throwable e) {
+            return null;
+        }
     }
 
     /** The layers of a tool's picture from its NBT, or null when the stack has none to go by. */
@@ -83,7 +130,7 @@ final class TinkersIcons {
             return;
         }
         Set<String> names = new LinkedHashSet<String>();
-        String materialName = materialName(item, material);
+        String materialName = materialName(material(item, material));
         List<String> homes = java.util.Collections.singletonList(domain);
         if (materialName != null) {
             names.addAll(find(textures, domain + ":" + folder + "/" + materialName + suffix, homes));
@@ -103,18 +150,29 @@ final class TinkersIcons {
     }
 
     /** {@code TConstructRegistry.getMaterial(id).materialName} in the form the texture files use ("pigiron"). */
-    private static String materialName(Item item, int id) {
+    private static Class<?> registry(ClassLoader loader) throws ClassNotFoundException {
+        return Class.forName("tconstruct.library.TConstructRegistry", false, loader);
+    }
+
+    private static Object material(Item item, int id) {
         try {
-            Class<?> registry = Class.forName("tconstruct.library.TConstructRegistry", true, item.getClass().getClassLoader());
-            Object material = MethodHandles.lookup().findStatic(registry, "getMaterial",
-                MethodType.methodType(Class.forName("tconstruct.library.tools.ToolMaterial", true, item.getClass().getClassLoader()),
+            ClassLoader loader = item.getClass().getClassLoader();
+            return MethodHandles.lookup().findStatic(registry(loader), "getMaterial",
+                MethodType.methodType(Class.forName("tconstruct.library.tools.ToolMaterial", false, loader),
                     int.class)).invoke(id);
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private static String materialName(Object material) {
+        try {
             if (material == null) {
                 return null;
             }
             Object name = material.getClass().getField("materialName").get(material);
             return name == null ? null : name.toString().toLowerCase(Locale.ROOT).replace(" ", "");
-        } catch (Throwable e) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             return null;
         }
     }
@@ -123,7 +181,7 @@ final class TinkersIcons {
     private static Object call(Item item, String name, Class<?> returns, Object... args) throws Throwable {
         Class<?>[] types = new Class<?>[args.length];
         for (int i = 0; i < args.length; i++) {
-            types[i] = args[i] instanceof Integer ? int.class : args[i].getClass();
+            types[i] = args[i] instanceof Integer ? int.class : args[i] instanceof ItemStack ? ItemStack.class : args[i].getClass();
         }
         MethodHandle handle = MethodHandles.lookup().findVirtual(item.getClass(), name, MethodType.methodType(returns, types));
         Object[] all = new Object[args.length + 1];
