@@ -2,6 +2,9 @@ package dev.robothanzo.discordsync.forge.v1_7_10.item.icon;
 
 import dev.robothanzo.discordsync.core.item.IconSpec;
 import dev.robothanzo.discordsync.forge.v1_7_10.item.ghost.IconRegister;
+import gregtech.api.interfaces.IIconContainer;
+import gregtech.api.interfaces.IToolStats;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.IIcon;
@@ -166,5 +169,47 @@ class ModIconProvidersTest {
 
         assertThat(((IconRegister.Named) icon).iconName()).isEqualTo("gregtech:iconsets/MORTAR");
         assertThat(((IconRegister.Named) icon).atlas()).isEqualTo(IconRegister.Atlas.BLOCKS);
+    }
+
+    public static class GregTechTool extends Item {
+        public IToolStats getToolStats(ItemStack stack) {
+            return new IToolStats() {
+                @Override
+                public IIconContainer getIcon(boolean head, ItemStack item) {
+                    if (!head && item.getItemDamage() == 1) {
+                        return null;
+                    }
+                    return (IIconContainer) GregTechIcons.make("textureSet", false,
+                        new String[] {"gregtech", "METALLIC", head ? "/toolWrench" : "/toolHandle"});
+                }
+
+                @Override
+                public short[] getRGBa(boolean head, ItemStack item) {
+                    return head ? new short[] {120, 130, 140} : new short[] {60, 40, 20};
+                }
+            };
+        }
+    }
+
+    @Test
+    void gregTechToolsUseTheHandleAndHeadTexturesAndTheirOwnTints() {
+        GregTechTool item = new GregTechTool();
+        List<IconSpec.Layer> layers = GregTechIcons.tool(item, new ItemStack(item), NO_FILES).faces().get(0);
+
+        assertThat(layers).extracting(IconSpec.Layer::texture).containsExactly(
+            "gregtech:items/materialicons/METALLIC/toolHandle",
+            "gregtech:items/materialicons/METALLIC/toolHandle_OVERLAY",
+            "gregtech:items/materialicons/METALLIC/toolWrench",
+            "gregtech:items/materialicons/METALLIC/toolWrench_OVERLAY");
+        assertThat(layers).extracting(IconSpec.Layer::tint).containsExactly(0x3C2814, -1, 0x78828C, -1);
+    }
+
+    @Test
+    void aGregTechToolCanHaveOnlyAHead() {
+        GregTechTool item = new GregTechTool();
+        List<IconSpec.Layer> layers = GregTechIcons.tool(item, new ItemStack(item, 1, 1), NO_FILES).faces().get(0);
+
+        assertThat(layers).hasSize(2);
+        assertThat(layers.get(0).candidates()).contains("gregtech:items/materialicons/NONE/toolWrench");
     }
 }

@@ -319,7 +319,7 @@ final class IconReplay {
         }
     }
 
-    private static Layer layer(Picture picture, List<String> homes, List<ModTextures.Root> textures) {
+    static Layer layer(Picture picture, List<String> homes, List<ModTextures.Root> textures) {
         String[] names = candidates(picture.icon.atlas().folder(), picture.icon.iconName(), homes, textures);
         int tint = picture.tint & 0xFFFFFF;
         return picture.tint == -1 || tint == 0xFFFFFF ? Layer.of(names) : Layer.tinted(tint, names);

@@ -163,6 +163,10 @@ public final class ItemIcons {
             }
         }
         if (!vanilla && modIcons) {
+            IconSpec tool = GregTechIcons.tool(item, stack, textures);
+            if (tool != null) {
+                return withGuesses(tool, sprite(guess));
+            }
             IconSpec replayed = IconReplay.item(item, stack, ModTextures.homes(ModNames.namespace(registry)), textures);
             if (replayed != null) {
                 return withGuesses(replayed, sprite(guess));

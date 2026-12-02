@@ -1,5 +1,6 @@
 package dev.robothanzo.discordsync.forge.v1_7_10.item.icon;
 
+import dev.robothanzo.discordsync.core.item.IconSpec;
 import dev.robothanzo.discordsync.forge.v1_7_10.item.ghost.IconRegister;
 import dev.robothanzo.discordsync.forge.v1_7_10.item.ghost.IconSlots;
 import net.minecraft.item.Item;
@@ -9,6 +10,7 @@ import net.minecraft.util.IIcon;
 import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -100,6 +102,9 @@ final class GregTechIcons {
 
     /** The picture an {@code IIconContainer} stands for, as an icon that knows its name. */
     static IIcon container(Object container, boolean overlay) {
+        if (container == null) {
+            return null;
+        }
         try {
             if (java.lang.reflect.Proxy.isProxyClass(container.getClass())
                 && java.lang.reflect.Proxy.getInvocationHandler(container) instanceof Names) {
@@ -143,6 +148,50 @@ final class GregTechIcons {
         return null;
     }
 
+    /** GregTech's inventory renderer layers the handle and head, each with its own material tint and overlay. */
+    static IconSpec tool(Item item, ItemStack stack, List<ModTextures.Root> textures) {
+        Method statsMethod = method(item, "getToolStats", ItemStack.class);
+        if (statsMethod == null || !statsMethod.getReturnType().getName().equals("gregtech.api.interfaces.IToolStats")) {
+            return null;
+        }
+        try {
+            Object stats = statsMethod.invoke(item, stack);
+            if (stats == null) {
+                return null;
+            }
+            Class<?> type = statsMethod.getReturnType();
+            Method icon = type.getMethod("getIcon", boolean.class, ItemStack.class);
+            Method color = type.getMethod("getRGBa", boolean.class, ItemStack.class);
+            List<IconSpec.Layer> layers = new ArrayList<IconSpec.Layer>();
+            toolPart(layers, icon, color, stats, stack, false, textures);
+            toolPart(layers, icon, color, stats, stack, true, textures);
+            return layers.isEmpty() ? null : IconSpec.sprite(layers.toArray(new IconSpec.Layer[0]));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            return null;
+        }
+    }
+
+    private static void toolPart(List<IconSpec.Layer> layers, Method icon, Method color, Object stats,
+                                 ItemStack stack, boolean head, List<ModTextures.Root> textures)
+        throws ReflectiveOperationException {
+        Object part = icon.invoke(stats, head, stack);
+        IIcon base = container(part, false);
+        IIcon overlay = container(part, true);
+        List<String> homes = ModTextures.homes("gregtech");
+        if (base instanceof IconRegister.Named) {
+            layers.add(IconReplay.layer(new IconReplay.Picture((IconRegister.Named) base,
+                tint((short[]) color.invoke(stats, head, stack))), homes, textures));
+        }
+        if (overlay instanceof IconRegister.Named) {
+            layers.add(IconReplay.layer(new IconReplay.Picture((IconRegister.Named) overlay, -1), homes, textures));
+        }
+    }
+
+    private static int tint(short[] color) {
+        return color == null || color.length < 3 ? -1
+            : (color[0] & 0xFF) << 16 | (color[1] & 0xFF) << 8 | (color[2] & 0xFF);
+    }
+
     /**
      * Adds the pictures of a GregTech-style item.
      *
@@ -171,13 +220,7 @@ final class GregTechIcons {
             return;
         }
         int count = multiple && passes != null ? (Integer) passes.invokeWithArguments(copy, meta) : 1;
-        int tint = -1;
-        if (rgba != null) {
-            short[] color = (short[]) rgba.invoke(item, stack);
-            if (color != null && color.length >= 3) {
-                tint = (color[0] & 0xFF) << 16 | (color[1] & 0xFF) << 8 | (color[2] & 0xFF);
-            }
-        }
+        int tint = rgba == null ? -1 : tint((short[]) rgba.invoke(item, stack));
         for (int pass = 0; pass < Math.min(count, 4); pass++) {
             IIcon base = (IIcon) icon.invokeWithArguments(copy, meta, pass);
             IIcon over = (IIcon) overlay.invokeWithArguments(copy, meta, pass);
