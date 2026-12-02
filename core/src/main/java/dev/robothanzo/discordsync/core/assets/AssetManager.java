@@ -71,7 +71,8 @@ public final class AssetManager {
         }
         CompletableFuture<Boolean> result = new CompletableFuture<Boolean>();
         inventoryDownload = result;
-        String url = config.get().get(Options.ASSETS_INVENTORY_ICONS_URL);
+        String configuredUrl = config.get().get(Options.ASSETS_INVENTORY_ICONS_URL).trim();
+        String url = configuredUrl.isEmpty() ? Options.ASSETS_INVENTORY_ICONS_URL.defaultValue() : configuredUrl;
         if (worker.isShutdown()) {
             result.completeExceptionally(new IOException("The item texture loader is stopped."));
             return result;

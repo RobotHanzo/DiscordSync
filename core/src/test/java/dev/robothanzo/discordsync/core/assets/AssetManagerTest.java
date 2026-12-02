@@ -12,6 +12,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -184,10 +187,16 @@ class AssetManagerTest {
             .isEqualTo(0xFF123456);
     }
 
-    @Test
-    void downloadsAnInventoryPackAndRefreshesTheLibrary() throws Exception {
-        String url = "https://example.com/inventory-icons.zip";
-        config.set(Options.ASSETS_INVENTORY_ICONS_URL, url);
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "https://example.com/inventory-icons.zip")
+    void downloadsAnInventoryPackAndRefreshesTheLibrary(String configuredUrl) throws Exception {
+        if (configuredUrl != null) {
+            config.set(Options.ASSETS_INVENTORY_ICONS_URL, configuredUrl);
+        }
+        String url = configuredUrl == null || configuredUrl.isEmpty()
+            ? "https://github.com/RobotHanzo/DiscordSync/releases/download/gtnh-icons-2.9.2/inventory-icons.zip"
+            : configuredUrl;
         config.set(Options.ASSETS_DOWNLOAD, false);
         platform.mods = new MemoryAssets().font();
         String icon = "discordsync:inventory/example/0";

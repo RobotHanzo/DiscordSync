@@ -125,7 +125,7 @@ public final class ConfigMenu {
         }
         if ("assets".equals(section)) {
             lines.add(button("[Download inventory icons]", McColor.AQUA, "/discord download-icons",
-                "Install the captured inventory icon ZIP on this server"));
+                "Install the GTNH 2.9.2 pack from GitHub or the pack set in inventory-icons-url"));
         }
         McText nav = McText.empty().append(button("[« Sections]", McColor.AQUA, BASE, "Back to the main menu"));
         if (page > 1) {

@@ -61,9 +61,6 @@ final class InventoryIconPack {
     }
 
     private static void validateUrl(String url) throws IOException {
-        if (url.isEmpty()) {
-            throw new IOException("Set assets.inventory-icons-url to the ZIP download URL in /discord config assets.");
-        }
         try {
             URI uri = new URI(url);
             if ("https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null) {

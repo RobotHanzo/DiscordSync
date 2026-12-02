@@ -269,18 +269,21 @@ configuration stays active. Colors in in-game formats use `&` codes.
 
 Some modded items draw their inventory model with client-side rendering code. A captured icon pack contains
 the PNGs drawn by a client and is distributed separately from the DiscordSync jar. Use a pack made for your
-server's modpack and version. The GT New Horizons pack was captured for GTNH 2.9.2 on Minecraft 1.7.10.
+server's modpack and version. DiscordSync defaults to the
+[GTNH 2.9.2 inventory icon ZIP](https://github.com/RobotHanzo/DiscordSync/releases/download/gtnh-icons-2.9.2/inventory-icons.zip)
+on GitHub for Minecraft 1.7.10.
 
-1. Open **Textures** in the settings menu (`/discord config assets`) and set `inventory-icons-url` to the
-   direct HTTPS download URL for the ZIP.
+1. Open **Textures** in the settings menu (`/discord config assets`).
 2. Click **Download inventory icons** or run `/discord download-icons` in game or
    `discord download-icons` from the server console.
 3. DiscordSync saves the ZIP to `config/DiscordSync/assets/inventory-icons.zip` and reloads the item textures.
    Check **Item pictures** in `/discord status`, then share the item again.
 
-If the server cannot reach the download host, download the ZIP on another machine and copy it to that
-location without extracting it. Run `/discord reload` to pick it up. To switch packs, stop the server
-and move the old ZIP out of the assets folder before installing the new one.
+To use another pack, set `assets.inventory-icons-url` to its direct HTTPS download URL. To switch installed
+packs, stop the server and move the old ZIP out of the assets folder before installing the new one.
+
+If the server cannot reach GitHub, download the ZIP on another machine and copy it to that location
+without extracting it. Run `/discord reload` to pick it up.
 
 If an icon is still missing, check that the ZIP contains `assets/discordsync/textures/inventory/` at its
 root and matches the server's mod versions. Captured icons are keyed to item variants, so an uncaptured
