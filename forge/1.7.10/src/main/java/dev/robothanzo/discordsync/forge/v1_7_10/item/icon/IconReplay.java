@@ -113,14 +113,14 @@ final class IconReplay {
         logger = value;
     }
 
-    /** Says once per class (at info, then at debug) why a mod's picture is guessed instead of read from its code. */
+    /** Says once per class why a mod's own icon code could not be replayed. */
     private static void report(Object real, String what) {
         PlatformLogger log = logger;
         if (log == null) {
             return;
         }
         String message = "The picture of " + real.getClass().getName() + " could not be worked out from the mod's own "
-            + "icon code (" + what + "); it is guessed from the item's name instead.";
+            + "icon code (" + what + "). DiscordSync will try the available fallback textures.";
         if (REPORTED.add(real.getClass())) {
             log.info(message + " This is mentioned once per class; set items.mod-icons to false to stop trying.");
         } else {

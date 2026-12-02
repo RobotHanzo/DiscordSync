@@ -179,6 +179,27 @@ class ClassicItemRendererTest {
     }
 
     @Test
+    void aCapturedInventorySpriteCanFillInForAnIncompleteCube() throws Exception {
+        IconSpec cube = IconSpec.cube(IconSpec.Layer.of("minecraft:blocks/top"),
+            IconSpec.Layer.of("minecraft:blocks/missing"), IconSpec.Layer.of("minecraft:blocks/right"));
+        ItemSnapshot item = sword().icon(cube.withFallback(IconSpec.Layer.of("minecraft:items/sword"))).build();
+
+        ImageCodec.Pixels icon = decode(render(item, BOTH_SEPARATE).get(0));
+
+        assertThat(icon.argb()[icon.width() / 2 + icon.height() / 2 * icon.width()]).isEqualTo(0xFFFF0000);
+    }
+
+    @Test
+    void aCapturedInventorySpriteUsesExistingTexturePriority() throws Exception {
+        ItemSnapshot item = sword().icon(IconSpec.sprite(IconSpec.Layer.of("minecraft:items/sword"))
+            .withFallback(IconSpec.Layer.of("minecraft:items/white"))).build();
+
+        ImageCodec.Pixels icon = decode(render(item, BOTH_SEPARATE).get(0));
+
+        assertThat(icon.argb()[icon.width() / 2 + icon.height() / 2 * icon.width()]).isEqualTo(0xFFFF0000);
+    }
+
+    @Test
     void aStackShowsItsCountAndGrowsTheIconToHoldIt() throws Exception {
         ImageCodec.Pixels one = decode(render(sword().build(), new ItemRenderOptions(true, false, false, true, 2, 1)).get(0));
         ImageCodec.Pixels many = decode(render(sword().count(64).build(),

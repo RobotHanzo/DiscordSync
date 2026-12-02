@@ -106,11 +106,17 @@ public final class IconSpec {
     private final Kind kind;
     private final List<List<Layer>> faces;
     private final double cubeHeight;
+    private final List<Layer> fallback;
 
     private IconSpec(Kind kind, List<List<Layer>> faces, double cubeHeight) {
+        this(kind, faces, cubeHeight, Collections.<Layer>emptyList());
+    }
+
+    private IconSpec(Kind kind, List<List<Layer>> faces, double cubeHeight, List<Layer> fallback) {
         this.kind = kind;
         this.faces = faces;
         this.cubeHeight = cubeHeight;
+        this.fallback = fallback;
     }
 
     public static IconSpec none() {
@@ -155,6 +161,15 @@ public final class IconSpec {
 
     public double cubeHeight() {
         return cubeHeight;
+    }
+
+    /** An inventory sprite used when the ordinary layers cannot be drawn. */
+    public IconSpec withFallback(Layer sprite) {
+        return new IconSpec(kind, faces, cubeHeight, Collections.singletonList(sprite));
+    }
+
+    public List<Layer> fallback() {
+        return fallback;
     }
 
     @Override

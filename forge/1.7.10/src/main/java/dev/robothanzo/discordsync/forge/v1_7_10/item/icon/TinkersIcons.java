@@ -149,7 +149,6 @@ final class TinkersIcons {
         return out;
     }
 
-    /** {@code TConstructRegistry.getMaterial(id).materialName} in the form the texture files use ("pigiron"). */
     private static Class<?> registry(ClassLoader loader) throws ClassNotFoundException {
         return Class.forName("tconstruct.library.TConstructRegistry", false, loader);
     }
@@ -165,6 +164,7 @@ final class TinkersIcons {
         }
     }
 
+    /** The registered material name in the form its texture files use, such as {@code pigiron}. */
     private static String materialName(Object material) {
         try {
             if (material == null) {

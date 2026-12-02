@@ -195,6 +195,10 @@ internet access set `assets.download-client: false` and list a client jar (from 
 texture pack in `assets.resource-packs`; packs are searched first, so a texture pack changes how the pictures look.
 Until the textures are available messages go out with just the item's name.
 
+For items that need a custom client renderer, put a matching captured icon pack at
+`config/DiscordSync/assets/inventory-icons.zip`. DiscordSync uses the client-rendered PNG when it cannot
+assemble an icon from the mod's textures. Use a pack made for the server's mod versions.
+
 > **1.7.10 note:** the game does not give a dedicated server item icons or tooltips, so DiscordSync rebuilds them
 > from item names, damage values and the vanilla naming rules (see `ItemIcons` / `ItemTooltips`). Vanilla items are
 > covered; blocks the game draws with special renderers (chests, anvils) have a tooltip but no icon.

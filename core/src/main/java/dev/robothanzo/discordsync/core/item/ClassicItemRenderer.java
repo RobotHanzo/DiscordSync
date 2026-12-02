@@ -73,29 +73,19 @@ public final class ClassicItemRenderer implements ItemRenderer {
     /** The inventory slot picture of the item, or {@code null} when no icon could be worked out. */
     private static Canvas paintIcon(ItemSnapshot item, TextureLibrary textures, MinecraftFont font, int scale) {
         IconSpec spec = item.icon();
-        if (spec.kind() == IconSpec.Kind.NONE) {
+        if (spec.kind() == IconSpec.Kind.NONE && spec.fallback().isEmpty()) {
             return null;
         }
         // Room for the count, which hangs one pixel past the slot to the right and below.
         int pixels = (item.count() > 1 ? ICON + 2 : ICON) * scale;
         Canvas canvas = new Canvas(pixels, pixels);
         int side = ICON * scale;
-        if (spec.kind() == IconSpec.Kind.SPRITE) {
-            Optional<Texture> face = composeFace(spec.faces().get(0), textures);
-            if (!face.isPresent()) {
+        if (!paintBase(canvas, spec, textures, side)) {
+            Optional<Texture> fallback = composeFace(spec.fallback(), textures);
+            if (!fallback.isPresent()) {
                 return null;
             }
-            drawSprite(canvas, face.get(), side);
-        } else {
-            Optional<Texture> top = composeFace(spec.faces().get(0), textures);
-            Optional<Texture> left = composeFace(spec.faces().get(1), textures);
-            Optional<Texture> right = composeFace(spec.faces().get(2), textures);
-            if (!top.isPresent() || !left.isPresent() || !right.isPresent()) {
-                return null;
-            }
-            Canvas cube = new Canvas(side, side);
-            IsometricCube.draw(cube, side, top.get(), left.get(), right.get(), spec.cubeHeight());
-            canvas.draw(cube, 0, 0);
+            drawSprite(canvas, fallback.get(), side);
         }
         if (item.glint()) {
             addGlint(canvas, textures, side);
@@ -107,6 +97,27 @@ public final class ClassicItemRenderer implements ItemRenderer {
             drawCount(canvas, font, item.count(), scale);
         }
         return canvas;
+    }
+
+    private static boolean paintBase(Canvas canvas, IconSpec spec, TextureLibrary textures, int side) {
+        if (spec.kind() == IconSpec.Kind.SPRITE) {
+            Optional<Texture> face = composeFace(spec.faces().get(0), textures);
+            if (face.isPresent()) {
+                drawSprite(canvas, face.get(), side);
+                return true;
+            }
+        } else if (spec.kind() == IconSpec.Kind.CUBE) {
+            Optional<Texture> top = composeFace(spec.faces().get(0), textures);
+            Optional<Texture> left = composeFace(spec.faces().get(1), textures);
+            Optional<Texture> right = composeFace(spec.faces().get(2), textures);
+            if (top.isPresent() && left.isPresent() && right.isPresent()) {
+                Canvas cube = new Canvas(side, side);
+                IsometricCube.draw(cube, side, top.get(), left.get(), right.get(), spec.cubeHeight());
+                canvas.draw(cube, 0, 0);
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Stacks the available layers of one face in draw order. */

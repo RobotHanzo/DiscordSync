@@ -8,6 +8,7 @@ import dev.robothanzo.discordsync.core.platform.PlatformLogger;
 import dev.robothanzo.discordsync.core.render.TextureLibrary;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -19,8 +20,8 @@ import java.util.concurrent.ThreadFactory;
 import java.util.function.Supplier;
 
 /**
- * Puts together the textures and font that item pictures are drawn from: the resource packs an admin listed, then the
- * installed mods' own resources, then the vanilla client jar (downloaded once from Mojang unless switched off).
+ * Puts together the textures and font that item pictures are drawn from: configured resource packs, the optional
+ * inventory icon pack, installed mod assets, and the vanilla client jar.
  * Everything happens on a background thread because the first download can take a while; until it is done
  * {@link #library()} is empty and item pictures are simply skipped.
  */
@@ -108,6 +109,16 @@ public final class AssetManager {
             } catch (IOException | RuntimeException e) {
                 logger.warn("Could not open the resource pack \"" + entry + "\" from assets.resource-packs: "
                     + e.getMessage());
+            }
+        }
+        Path inventory = dir.resolve("assets").resolve("inventory-icons.zip");
+        if (Files.isRegularFile(inventory)) {
+            try {
+                ZipAssetSource zip = new ZipAssetSource(inventory);
+                opened.add(zip);
+                layers.add(zip);
+            } catch (IOException | RuntimeException e) {
+                logger.warn("Could not open the inventory icon pack: " + e.getMessage());
             }
         }
         Optional<AssetSource> mods = platform.modAssets();

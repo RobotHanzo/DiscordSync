@@ -167,6 +167,21 @@ class AssetManagerTest {
     }
 
     @Test
+    void loadsTheInventoryIconPackFromTheAssetsDirectory() throws Exception {
+        config.set(Options.ASSETS_DOWNLOAD, false);
+        platform.mods = new MemoryAssets().font();
+        MemoryAssets pack = new MemoryAssets().texture("discordsync:inventory/example/0", 16, 16, 0xFF123456);
+        Path directory = Files.createDirectories(dir.resolve("assets"));
+        Files.write(directory.resolve("inventory-icons.zip"), zip(pack.files));
+
+        assets.refresh();
+        awaitSettled();
+
+        assertThat(assets.library().get().texture("discordsync:inventory/example/0").get().pixel(0, 0))
+            .isEqualTo(0xFF123456);
+    }
+
+    @Test
     void aMissingResourcePackIsAWarningNotAFailure() throws Exception {
         config.set(Options.ASSETS_DOWNLOAD, false);
         platform.mods = new MemoryAssets().font();

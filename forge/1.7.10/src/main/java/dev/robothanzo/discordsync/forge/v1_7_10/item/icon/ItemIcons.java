@@ -103,22 +103,29 @@ public final class ItemIcons {
             return IconSpec.none();
         }
         String registry = registryName.toString();
+        IconSpec icon;
+        try {
+            icon = resolve(stack, item, registry, modIcons);
+        } catch (RuntimeException | LinkageError e) {
+            icon = IconSpec.none();
+        }
+        return ModNames.namespace(registry).equals("minecraft") ? icon
+            : icon.withFallback(InventoryIconPaths.fallback(registry, stack));
+    }
+
+    private static IconSpec resolve(ItemStack stack, Item item, String registry, boolean modIcons) {
         int meta = stack.getItemDamage();
         Block block = Block.getBlockFromItem(item);
-        try {
-            if (modIcons && registry.startsWith("StevesCarts:")) {
-                IconSpec cart = StevesCartsIcons.resolve(registry, stack, textures(item.getClass(), registry));
-                if (cart != null) {
-                    return cart;
-                }
+        if (modIcons && registry.startsWith("StevesCarts:")) {
+            IconSpec cart = StevesCartsIcons.resolve(registry, stack, textures(item.getClass(), registry));
+            if (cart != null) {
+                return cart;
             }
-            if (block != null && block != Blocks.air) {
-                return block(block, stack, registry, meta, textures(block.getClass(), registry), modIcons);
-            }
-            return item(item, stack, registry, meta, textures(item.getClass(), registry), modIcons);
-        } catch (RuntimeException | LinkageError e) {
-            return IconSpec.none(); // a mod's item that misbehaves must never stop the message
         }
+        if (block != null && block != Blocks.air) {
+            return block(block, stack, registry, meta, textures(block.getClass(), registry), modIcons);
+        }
+        return item(item, stack, registry, meta, textures(item.getClass(), registry), modIcons);
     }
 
     // ------------------------------------------------------------------ items
