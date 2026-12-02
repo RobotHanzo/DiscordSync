@@ -456,7 +456,8 @@ public final class DiscordSyncCore {
             return; // /discord reload restarts the connection itself
         }
         for (ConfigOption<?> option : changed) {
-            if (option.path().startsWith("items.") || option.path().startsWith("assets.")) {
+            if (option.path().startsWith("items.") || option.equals(Options.ASSETS_DOWNLOAD)
+                || option.equals(Options.ASSETS_PACKS)) {
                 assets.refresh(); // textures are only needed (and downloaded) while item pictures are on
                 break;
             }

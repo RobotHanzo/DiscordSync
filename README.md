@@ -86,6 +86,7 @@ That's it — changes apply immediately; no restart is needed.
 | `/discord status` | admins | Connection, channel, webhook, linked accounts, server state |
 | `/discord reload` | admins | Re-read the config **and restart the Discord connection** |
 | `/discord config` | admins | Interactive settings menu (see below) |
+| `/discord download-icons` | admins | Install the captured inventory icon ZIP on the server |
 
 "Admin" means the console, or operator level ≥ `general.admin-op-level` (default 3).
 
@@ -195,9 +196,9 @@ internet access set `assets.download-client: false` and list a client jar (from 
 texture pack in `assets.resource-packs`; packs are searched first, so a texture pack changes how the pictures look.
 Until the textures are available messages go out with just the item's name.
 
-For items that need a custom client renderer, put a matching captured icon pack at
-`config/DiscordSync/assets/inventory-icons.zip`. DiscordSync uses the client-rendered PNG when it cannot
-assemble an icon from the mod's textures. Use a pack made for the server's mod versions.
+For items that need a custom client renderer, DiscordSync can use a matching captured icon pack when it
+cannot assemble an icon from the mod's textures. See [Missing modded item icons](#missing-modded-item-icons)
+for installation.
 
 > **1.7.10 note:** the game does not give a dedicated server item icons or tooltips, so DiscordSync rebuilds them
 > from item names, damage values and the vanilla naming rules (see `ItemIcons` / `ItemTooltips`). Vanilla items are
@@ -260,9 +261,30 @@ configuration stays active. Colors in in-game formats use `&` codes.
 | *"Could not find or create a webhook"* | Give the bot *Manage Webhooks* in that channel, or set `webhook.url`. Chat uses the bot meanwhile. |
 | Chat from Discord is empty | Message Content intent again, or the bot can't see the channel. |
 | `[item]` shows only the name in Discord | The textures are not available yet or at all. `/discord status` shows "Item pictures: …" and the log says why. Check the server's internet access, or see `assets.resource-packs`. |
-| An item has no icon in the picture | The mod that adds it uses textures DiscordSync cannot locate (a special renderer, or an unusual file name). The tooltip is still drawn. |
+| A modded item has no icon in the picture | Install the [matching inventory icon pack](#missing-modded-item-icons) for items drawn by custom client renderers. |
 | *"the link has probably expired"* on a map | Discord attachment links expire after a while. Ask for the image to be posted again. |
 | TLS / connection errors on an old Java 8 | Update to a current Java 8 (or newer) build; very old builds lack up-to-date TLS support and CA certificates. |
+
+### Missing modded item icons
+
+Some modded items draw their inventory model with client-side rendering code. A captured icon pack contains
+the PNGs drawn by a client and is distributed separately from the DiscordSync jar. Use a pack made for your
+server's modpack and version. The GT New Horizons pack was captured for GTNH 2.9.2 on Minecraft 1.7.10.
+
+1. Open **Textures** in the settings menu (`/discord config assets`) and set `inventory-icons-url` to the
+   direct HTTPS download URL for the ZIP.
+2. Click **Download inventory icons** or run `/discord download-icons` in game or
+   `discord download-icons` from the server console.
+3. DiscordSync saves the ZIP to `config/DiscordSync/assets/inventory-icons.zip` and reloads the item textures.
+   Check **Item pictures** in `/discord status`, then share the item again.
+
+If the server cannot reach the download host, download the ZIP on another machine and copy it to that
+location without extracting it. Run `/discord reload` to pick it up. To switch packs, stop the server
+and move the old ZIP out of the assets folder before installing the new one.
+
+If an icon is still missing, check that the ZIP contains `assets/discordsync/textures/inventory/` at its
+root and matches the server's mod versions. Captured icons are keyed to item variants, so an uncaptured
+damage value or NBT combination may still show only its tooltip.
 
 Found a bug? Run `/discord bugs` or open an issue: <https://github.com/RobotHanzo/DiscordSync/issues>
 

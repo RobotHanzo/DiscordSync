@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -35,7 +36,8 @@ public final class DiscordCommand {
         WHOIS("whois", true, "<player>", "Show the Discord account linked to a player"),
         STATUS("status", true, "", "Show the Discord connection and mod status"),
         RELOAD("reload", true, "", "Reload the config and restart the Discord connection"),
-        CONFIG("config", true, "[section]", "Open the interactive settings menu");
+        CONFIG("config", true, "[section]", "Open the interactive settings menu"),
+        DOWNLOAD_ICONS("download-icons", true, "", "Download the captured inventory icon pack onto the server");
 
         final String name;
         final boolean admin;
@@ -119,6 +121,9 @@ public final class DiscordCommand {
                 break;
             case CONFIG:
                 configMenu.handle(source, rest);
+                break;
+            case DOWNLOAD_ICONS:
+                downloadIcons(source, rest);
                 break;
             default:
                 help(source);
@@ -318,6 +323,31 @@ public final class DiscordCommand {
         }
         source.sendMessage(McText.of("✔ Configuration reloaded.").color(McColor.GREEN));
         outcome.discord().thenAccept(message -> source.sendMessage(info(message)));
+    }
+
+    private void downloadIcons(CommandSource source, String[] args) {
+        if (args.length != 0) {
+            source.sendMessage(error("Usage: /discord download-icons"));
+            return;
+        }
+        if (!core.platform().itemSupport().isPresent()) {
+            source.sendMessage(error("Item pictures are unavailable on this platform."));
+            return;
+        }
+        source.sendMessage(info("Checking the inventory icon pack..."));
+        core.assets().downloadInventoryIcons().whenComplete((installed, failure) -> {
+            if (failure instanceof CancellationException) {
+                return;
+            }
+            if (failure != null) {
+                source.sendMessage(error("Inventory icon download failed. " + failure.getMessage()));
+                return;
+            }
+            String message = installed ? "Inventory icons installed in assets/inventory-icons.zip."
+                : "An inventory icon pack is already installed.";
+            source.sendMessage(McText.of(message + " Check /discord status for item picture readiness.")
+                .color(McColor.GREEN));
+        });
     }
 
     // ------------------------------------------------------------------ message helpers

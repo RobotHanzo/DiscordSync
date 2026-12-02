@@ -14,6 +14,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
@@ -42,6 +43,7 @@ public final class AssetManager {
 
     private final List<ZipAssetSource> open = new ArrayList<ZipAssetSource>();
     private int generation;
+    private CompletableFuture<Boolean> inventoryDownload;
     private volatile TextureLibrary library;
     private volatile String status = "not loaded";
 
@@ -60,6 +62,30 @@ public final class AssetManager {
     /** A one line description of the state, for {@code /discord status}. */
     public String status() {
         return status;
+    }
+
+    /** Installs the configured inventory icon pack and queues an asset refresh on success. */
+    public synchronized CompletableFuture<Boolean> downloadInventoryIcons() {
+        if (inventoryDownload != null && !inventoryDownload.isDone()) {
+            return inventoryDownload;
+        }
+        CompletableFuture<Boolean> result = new CompletableFuture<Boolean>();
+        inventoryDownload = result;
+        String url = config.get().get(Options.ASSETS_INVENTORY_ICONS_URL);
+        if (worker.isShutdown()) {
+            result.completeExceptionally(new IOException("The item texture loader is stopped."));
+            return result;
+        }
+        worker.execute(() -> {
+            try {
+                boolean installed = InventoryIconPack.install(InventoryIconPack.locate(platform.dataDirectory()), url, http);
+                refresh();
+                result.complete(installed);
+            } catch (IOException | RuntimeException e) {
+                result.completeExceptionally(e);
+            }
+        });
+        return result;
     }
 
     /** (Re)builds the library in the background. A refresh that is still running is superseded. */
@@ -111,7 +137,7 @@ public final class AssetManager {
                     + e.getMessage());
             }
         }
-        Path inventory = dir.resolve("assets").resolve("inventory-icons.zip");
+        Path inventory = InventoryIconPack.locate(dir);
         if (Files.isRegularFile(inventory)) {
             try {
                 ZipAssetSource zip = new ZipAssetSource(inventory);
@@ -189,8 +215,11 @@ public final class AssetManager {
         synchronized (this) {
             generation++;
             library = null;
+            worker.shutdownNow();
+            if (inventoryDownload != null) {
+                inventoryDownload.cancel(false);
+            }
         }
-        worker.shutdownNow();
         closeSources();
     }
 }

@@ -20,10 +20,13 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AssetManagerTest {
 
@@ -179,6 +182,46 @@ class AssetManagerTest {
 
         assertThat(assets.library().get().texture("discordsync:inventory/example/0").get().pixel(0, 0))
             .isEqualTo(0xFF123456);
+    }
+
+    @Test
+    void downloadsAnInventoryPackAndRefreshesTheLibrary() throws Exception {
+        String url = "https://example.com/inventory-icons.zip";
+        config.set(Options.ASSETS_INVENTORY_ICONS_URL, url);
+        config.set(Options.ASSETS_DOWNLOAD, false);
+        platform.mods = new MemoryAssets().font();
+        String icon = "discordsync:inventory/example/0";
+        byte[] pack = zip(new MemoryAssets().texture(icon, 16, 16, 0xFF123456).files);
+        http.serve(url, pack);
+
+        assertThat(assets.downloadInventoryIcons().get(5, TimeUnit.SECONDS)).isTrue();
+        awaitSettled();
+
+        assertThat(Files.readAllBytes(InventoryIconPack.locate(dir))).isEqualTo(pack);
+        assertThat(assets.library().get().texture(icon).get().pixel(0, 0)).isEqualTo(0xFF123456);
+        assertThat(assets.downloadInventoryIcons().get(5, TimeUnit.SECONDS)).isFalse();
+        assertThat(http.gets).containsExactly(url);
+    }
+
+    @Test
+    void rejectsAResourcePackWithNoCapturedIconsAndKeepsTheCurrentLibrary() throws Exception {
+        String url = "https://example.com/inventory-icons.zip";
+        config.set(Options.ASSETS_INVENTORY_ICONS_URL, url);
+        config.set(Options.ASSETS_DOWNLOAD, false);
+        platform.mods = new MemoryAssets().font();
+        http.serve(url, zip(new MemoryAssets().font().files));
+        assets.refresh();
+        awaitSettled();
+
+        assertThatThrownBy(() -> assets.downloadInventoryIcons().get(5, TimeUnit.SECONDS))
+            .isInstanceOf(ExecutionException.class)
+            .hasCauseInstanceOf(IOException.class)
+            .hasMessageContaining("assets other than valid captured inventory icons");
+
+        try (java.util.stream.Stream<Path> files = Files.list(dir.resolve("assets"))) {
+            assertThat(files).isEmpty();
+        }
+        assertThat(assets.library()).isPresent();
     }
 
     @Test

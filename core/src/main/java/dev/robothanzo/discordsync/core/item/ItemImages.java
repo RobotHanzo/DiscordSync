@@ -13,7 +13,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -43,6 +42,7 @@ public final class ItemImages {
     });
     private final Map<String, List<OutgoingMessage.Attachment>> cache =
         new LinkedHashMap<String, List<OutgoingMessage.Attachment>>(16, 0.75f, true);
+    private TextureLibrary cachedLibrary;
     private volatile long lastWarn;
 
     public ItemImages(Supplier<DiscordSyncConfig> config, AssetManager assets, PlatformLogger logger) {
@@ -61,12 +61,17 @@ public final class ItemImages {
         if (!cfg.get(Options.ITEMS_DISCORD_IMAGES) || (!options.icon() && !options.tooltip())) {
             return done(Collections.<OutgoingMessage.Attachment>emptyList());
         }
-        final Optional<TextureLibrary> library = assets.library();
-        if (!library.isPresent()) {
-            return done(Collections.<OutgoingMessage.Attachment>emptyList()); // still downloading, or unavailable
-        }
         final String key = options + "\n" + item.cacheKey();
+        final TextureLibrary library;
         synchronized (cache) {
+            library = assets.library().orElse(null);
+            if (library == null) {
+                return done(Collections.<OutgoingMessage.Attachment>emptyList());
+            }
+            if (cachedLibrary != library) {
+                cache.clear();
+                cachedLibrary = library;
+            }
             List<OutgoingMessage.Attachment> hit = cache.get(key);
             if (hit != null) {
                 return done(hit);
@@ -80,13 +85,15 @@ public final class ItemImages {
                 public void run() {
                     try {
                         List<OutgoingMessage.Attachment> files = new ArrayList<OutgoingMessage.Attachment>();
-                        for (RenderedImage image : support.renderer().render(item, library.get(), options)) {
+                        for (RenderedImage image : support.renderer().render(item, library, options)) {
                             files.add(new OutgoingMessage.Attachment(image.fileName(), image.png()));
                         }
                         synchronized (cache) {
-                            cache.put(key, files);
-                            if (cache.size() > CACHE_SIZE) {
-                                cache.remove(cache.keySet().iterator().next());
+                            if (cachedLibrary == library) {
+                                cache.put(key, files);
+                                if (cache.size() > CACHE_SIZE) {
+                                    cache.remove(cache.keySet().iterator().next());
+                                }
                             }
                         }
                         result.complete(files);

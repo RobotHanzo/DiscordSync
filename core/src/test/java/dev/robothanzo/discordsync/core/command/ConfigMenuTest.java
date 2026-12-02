@@ -107,6 +107,14 @@ class ConfigMenuTest {
     }
 
     @Test
+    void assetsMenuOffersTheInventoryIconDownloadCommand() {
+        run("assets");
+
+        assertThat(console.receivedJoined()).contains("inventory-icons-url").contains("[Download inventory icons]");
+        assertThat(clickCommands()).contains("RUN_COMMAND:/discord download-icons");
+    }
+
+    @Test
     void booleansAreOneClickButtons() {
         run("presence");
 

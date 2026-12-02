@@ -114,6 +114,19 @@ class ItemImagesTest {
     }
 
     @Test
+    void refreshRendersItemsAgainUsingTheNewTextures() throws Exception {
+        List<OutgoingMessage.Attachment> first = render(sword());
+        platform.mods = new MemoryAssets().font().texture("minecraft:items/sword", 16, 16, 0xFF00FF00);
+        assets.refresh();
+        awaitLibrary();
+
+        List<OutgoingMessage.Attachment> second = render(sword());
+
+        assertThat(renders.get()).isEqualTo(2);
+        assertThat(second.get(0).data()).isNotEqualTo(first.get(0).data());
+    }
+
+    @Test
     void aDifferentItemOrDifferentSettingsAreDrawnAgain() throws Exception {
         render(sword());
         render(ItemSnapshot.builder("minecraft:diamond_sword", "Sword").count(5).tooltipLine("§bSword")

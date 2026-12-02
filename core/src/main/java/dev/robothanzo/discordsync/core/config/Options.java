@@ -214,6 +214,9 @@ public final class Options {
     public static final ConfigOption<List<String>> ASSETS_PACKS = opt("assets.resource-packs", Codecs.STRING_LIST, NONE,
         "Extra resource packs or client jars (.zip or .jar; a path relative to this file's folder, or absolute).\n"
             + "They are searched before the downloaded jar, so a texture pack changes how item pictures look.");
+    public static final ConfigOption<String> ASSETS_INVENTORY_ICONS_URL = opt("assets.inventory-icons-url", Codecs.STRING, "",
+        "Direct HTTPS link to a captured inventory icon ZIP for this server's modpack and version.\n"
+            + "Use /discord download-icons or the Textures menu to install it.");
 
     // ------------------------------------------------------------------ events
 

@@ -123,6 +123,10 @@ public final class ConfigMenu {
         for (int i = from; i < Math.min(options.size(), from + PAGE_SIZE); i++) {
             lines.add(row(options.get(i), cfg));
         }
+        if ("assets".equals(section)) {
+            lines.add(button("[Download inventory icons]", McColor.AQUA, "/discord download-icons",
+                "Install the captured inventory icon ZIP on this server"));
+        }
         McText nav = McText.empty().append(button("[« Sections]", McColor.AQUA, BASE, "Back to the main menu"));
         if (page > 1) {
             nav.append(" ").append(button("[‹ Prev]", McColor.AQUA, BASE + " " + section + " " + (page - 1), "Previous page"));
