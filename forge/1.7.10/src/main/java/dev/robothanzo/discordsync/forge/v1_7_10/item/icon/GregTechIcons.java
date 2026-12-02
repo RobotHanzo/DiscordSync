@@ -131,18 +131,25 @@ final class GregTechIcons {
     }
 
     private static String string(Object container, String[] names) {
-        for (Class<?> c = container.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (String name : names) {
-                try {
-                    Field field = c.getDeclaredField(name);
-                    field.setAccessible(true);
-                    Object value = field.get(container);
-                    if (value instanceof String) {
-                        return (String) value;
-                    }
-                } catch (NoSuchFieldException | IllegalAccessException | RuntimeException e) {
-                    // not here
-                }
+        for (String name : names) {
+            Object value = field(container, name);
+            if (value instanceof String) {
+                return (String) value;
+            }
+        }
+        return null;
+    }
+
+    static Object field(Object object, String name) {
+        for (Class<?> type = object.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+            try {
+                Field field = type.getDeclaredField(name);
+                field.setAccessible(true);
+                return field.get(object);
+            } catch (NoSuchFieldException e) {
+                // Look in the superclass.
+            } catch (IllegalAccessException | RuntimeException | LinkageError e) {
+                return null;
             }
         }
         return null;
@@ -187,7 +194,7 @@ final class GregTechIcons {
         }
     }
 
-    private static int tint(short[] color) {
+    static int tint(short[] color) {
         return color == null || color.length < 3 ? -1
             : (color[0] & 0xFF) << 16 | (color[1] & 0xFF) << 8 | (color[2] & 0xFF);
     }

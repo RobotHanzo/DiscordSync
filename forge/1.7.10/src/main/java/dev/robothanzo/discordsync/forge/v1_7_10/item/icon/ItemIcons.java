@@ -218,6 +218,12 @@ public final class ItemIcons {
                 return known;
             }
         }
+        if (modIcons) {
+            IconSpec layered = GregTechBlockIcons.block(block, meta, textures);
+            if (layered != null) {
+                return layered;
+            }
+        }
         String texture = textureName(block);
         List<String> raws = rawBlockNames(registry, texture, block.getUnlocalizedName());
         List<String> bases = blockBases(registry, raws);

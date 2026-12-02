@@ -1,0 +1,97 @@
+package dev.robothanzo.discordsync.forge.v1_7_10.item.icon;
+
+import dev.robothanzo.discordsync.core.item.IconSpec;
+import dev.robothanzo.discordsync.core.item.IconSpec.Layer;
+import dev.robothanzo.discordsync.forge.v1_7_10.item.ghost.IconRegister;
+import net.minecraft.block.Block;
+import net.minecraft.util.IIcon;
+
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Builds the inventory faces of GregTech and BartWorks blocks that supply layers through IBlockWithTextures. */
+final class GregTechBlockIcons {
+    private static final List<String> HOMES = ModTextures.homes("gregtech");
+
+    private GregTechBlockIcons() {
+    }
+
+    static IconSpec block(Block block, int meta, List<ModTextures.Root> roots) {
+        try {
+            Method method = block.getClass().getMethod("getInventoryTextures", int.class);
+            if (!method.getReturnType().getName().equals("[[Lgregtech.api.interfaces.ITexture;")) {
+                return null;
+            }
+            Object[][] faces = (Object[][]) method.invoke(block, meta);
+            if (faces == null || faces.length <= IconReplay.RIGHT) {
+                return null;
+            }
+            List<Layer> top = face(faces[IconReplay.TOP], IconReplay.TOP, roots);
+            List<Layer> left = face(faces[IconReplay.LEFT], IconReplay.LEFT, roots);
+            List<Layer> right = face(faces[IconReplay.RIGHT], IconReplay.RIGHT, roots);
+            return top.isEmpty() || left.isEmpty() || right.isEmpty() ? null : IconSpec.cube(top, left, right, 1.0);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            return null;
+        }
+    }
+
+    private static List<Layer> face(Object[] textures, int side, List<ModTextures.Root> roots)
+        throws ReflectiveOperationException {
+        List<Layer> layers = new ArrayList<Layer>();
+        if (textures != null) {
+            for (Object texture : textures) {
+                addTexture(layers, texture, side, roots);
+            }
+        }
+        return layers;
+    }
+
+    private static void addTexture(List<Layer> layers, Object texture, int side, List<ModTextures.Root> roots)
+        throws ReflectiveOperationException {
+        if (texture == null) {
+            return;
+        }
+        Object container = GregTechIcons.field(texture, "mIconContainer");
+        if (container == null) {
+            Object children = GregTechIcons.field(texture, "mTextures");
+            if (children instanceof Object[]) {
+                for (Object child : (Object[]) children) {
+                    addTexture(layers, child, side, roots);
+                }
+            }
+            return;
+        }
+        IIcon icon = GregTechIcons.container(container, false);
+        if (icon == null && container.getClass().getName().equals("gregtech.api.enums.StoneType$1")) {
+            icon = stoneIcon(container, side);
+        }
+        Object rgba = GregTechIcons.field(texture, "mRGBa");
+        int tint = rgba instanceof short[] ? GregTechIcons.tint((short[]) rgba) : -1;
+        add(layers, icon, tint, roots);
+        add(layers, GregTechIcons.container(container, true), -1, roots);
+    }
+
+    /** Some ore bases delegate the icon to the actual stone block registered by another mod. */
+    private static IIcon stoneIcon(Object container, int side) throws ReflectiveOperationException {
+        Object stone = GregTechIcons.field(container, "this$0");
+        if (stone == null) {
+            return null;
+        }
+        Method getStone = stone.getClass().getMethod("getStone");
+        Object blockMeta = getStone.invoke(stone);
+        if (blockMeta == null) {
+            return null;
+        }
+        Class<?> type = getStone.getReturnType();
+        Block block = (Block) type.getMethod("getBlock").invoke(blockMeta);
+        int meta = (Integer) type.getMethod("getBlockMeta").invoke(blockMeta);
+        return IconReplay.otherBlockIcon(block, side, meta);
+    }
+
+    private static void add(List<Layer> layers, IIcon icon, int tint, List<ModTextures.Root> roots) {
+        if (icon instanceof IconRegister.Named) {
+            layers.add(IconReplay.layer(new IconReplay.Picture((IconRegister.Named) icon, tint), HOMES, roots));
+        }
+    }
+}
