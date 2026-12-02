@@ -45,6 +45,7 @@ final class IconReplay {
     private static final String[] ITEM_PASS = {"getIcon"};
     private static final String[] ITEM_MULTIPLE = {"func_77623_v", "requiresMultipleRenderPasses"};
     private static final String[] ITEM_PASSES = {"getRenderPasses"};
+    private static final String[] ITEM_ATLAS = {"func_94901_k", "getSpriteNumber"};
     private static final String[] ITEM_COLOR = {"func_82790_a", "getColorFromItemStack"};
     private static final String[] BLOCK_REGISTER = {"func_149651_a", "registerBlockIcons"};
     private static final String[] BLOCK_ICON = {"func_149691_a", "getIcon"};
@@ -372,7 +373,9 @@ final class IconReplay {
                 return null;
             }
             Object copy = ghost.instance(real);
-            IconRegister.Atlas atlas = block ? IconRegister.Atlas.BLOCKS : IconRegister.Atlas.ITEMS;
+            MethodHandle spriteNumber = block ? null : ghost.method(MethodType.methodType(int.class), ITEM_ATLAS);
+            IconRegister.Atlas atlas = block || spriteNumber != null && (Integer) spriteNumber.invokeWithArguments(copy) == 0
+                ? IconRegister.Atlas.BLOCKS : IconRegister.Atlas.ITEMS;
             Object register = IconRegister.create(ghost, atlas);
             MethodHandle registerIcons = ghost.method(MethodType.methodType(void.class, ghost.registerType()),
                 block ? BLOCK_REGISTER : ITEM_REGISTER);

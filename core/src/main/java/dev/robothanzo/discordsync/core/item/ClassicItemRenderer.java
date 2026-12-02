@@ -115,7 +115,7 @@ public final class ClassicItemRenderer implements ItemRenderer {
         for (IconSpec.Layer layer : layers) {
             Optional<Texture> found = Optional.empty();
             for (String candidate : layer.candidates()) {
-                found = textures.texture(candidate);
+                found = textures.texture(candidate, layer.columns(), layer.rows(), layer.tile());
                 if (found.isPresent()) {
                     break;
                 }

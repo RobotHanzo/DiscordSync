@@ -110,7 +110,7 @@ public final class ItemIcons {
                 return block(block, stack, registry, meta, textures(block.getClass(), registry), modIcons);
             }
             return item(item, stack, registry, meta, textures(item.getClass(), registry), modIcons);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             return IconSpec.none(); // a mod's item that misbehaves must never stop the message
         }
     }
@@ -225,9 +225,17 @@ public final class ItemIcons {
             if (layered != null) {
                 return layered;
             }
-            IconSpec door = ExtraTreesIcons.door(block, meta, textures);
-            if (door != null) {
-                return door;
+            IconSpec wood = ExtraTreesIcons.block(block, stack, registry, textures);
+            if (wood != null) {
+                return wood;
+            }
+            IconSpec tank = RailcraftIcons.tank(block, registry, meta, textures);
+            if (tank != null) {
+                return tank;
+            }
+            if (registry.equals("ProjRed|Illumination:projectred.illumination.lamp") && meta >= 0 && meta < 32) {
+                Layer lamp = Layer.of("projectred:blocks/lighting/lamp" + (meta < 16 ? "off/" : "on/") + (meta & 15));
+                return IconSpec.cube(lamp, lamp, lamp);
             }
         }
         String texture = textureName(block);
@@ -522,7 +530,7 @@ public final class ItemIcons {
         }
     }
 
-    private static final String[] STATE_SUFFIXES = {"_standby", "_uncast", "_00", "_empty"};
+    private static final String[] STATE_SUFFIXES = {"_standby", "_uncast", "_00", "_empty", "_generic"};
 
     /** Texture names to try for an item, best first: what its own files confirm, then what it was built with. */
     static String[] itemCandidates(String registry, String iconString, String unlocalized, String variant,
@@ -534,9 +542,17 @@ public final class ItemIcons {
         names.add(ModNames.path(registry));
         names.add(stripPrefix(unlocalized, "item."));
         Set<String> out = new LinkedHashSet<String>();
-        for (String path : variantPaths(registry, variant)) {
+        List<String> variants = variantPaths(registry, variant);
+        for (String path : variants) {
             for (ModTextures.Root root : textures) {
                 out.addAll(root.find("items", path, homes));
+            }
+        }
+        if (out.isEmpty()) {
+            for (String path : variants) {
+                for (ModTextures.Root root : textures) {
+                    out.addAll(root.find("blocks", path, homes));
+                }
             }
         }
         boolean first = true;

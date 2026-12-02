@@ -32,10 +32,20 @@ public final class IconSpec {
     public static final class Layer {
         private final List<String> candidates;
         private final int tint;
+        private final int columns;
+        private final int rows;
+        private final int tile;
 
         private Layer(String[] candidates, int tint) {
+            this(candidates, tint, 1, 1, 0);
+        }
+
+        private Layer(String[] candidates, int tint, int columns, int rows, int tile) {
             this.candidates = Collections.unmodifiableList(new ArrayList<String>(Arrays.asList(candidates)));
             this.tint = tint;
+            this.columns = columns;
+            this.rows = rows;
+            this.tile = tile;
         }
 
         /** An untinted layer; the first of the candidate textures that exists is used. */
@@ -46,6 +56,26 @@ public final class IconSpec {
         /** @param tint {@code 0xRRGGBB}; each pixel's color is multiplied by it */
         public static Layer tinted(int tint, String... candidates) {
             return new Layer(candidates, tint & 0xFFFFFF);
+        }
+
+        /** One tile of a texture sheet, numbered left-to-right and then top-to-bottom. */
+        public static Layer tile(int columns, int rows, int tile, String... candidates) {
+            if (columns < 1 || rows < 1 || tile < 0 || tile / columns >= rows) {
+                throw new IllegalArgumentException("Tile index outside the texture sheet");
+            }
+            return new Layer(candidates, -1, columns, rows, tile);
+        }
+
+        public int columns() {
+            return columns;
+        }
+
+        public int rows() {
+            return rows;
+        }
+
+        public int tile() {
+            return tile;
         }
 
         /** The preferred texture. */
@@ -66,7 +96,8 @@ public final class IconSpec {
         @Override
         public String toString() {
             String names = candidates.size() == 1 ? candidates.get(0) : candidates.toString();
-            return tint < 0 ? names : names + "#" + Integer.toHexString(tint);
+            String color = tint < 0 ? names : names + "#" + Integer.toHexString(tint);
+            return columns == 1 && rows == 1 ? color : color + " (" + columns + "x" + rows + " tile " + tile + ")";
         }
     }
 

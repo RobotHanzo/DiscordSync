@@ -36,15 +36,22 @@ public final class TextureLibrary {
      * The texture with that name. Animated textures (a tall strip of square frames) yield their first frame.
      */
     public Optional<Texture> texture(String location) {
+        return texture(location, 1, 1, 0);
+    }
+
+    /** A tile from a sheet, or the ordinary texture when the sheet has a single tile. */
+    public Optional<Texture> texture(String location, int columns, int rows, int tile) {
+        boolean sheet = columns != 1 || rows != 1;
+        String key = sheet ? location + '\0' + columns + 'x' + rows + '/' + tile : location;
         synchronized (cache) {
-            Optional<Texture> known = cache.get(location);
+            Optional<Texture> known = cache.get(key);
             if (known != null) {
                 return known;
             }
         }
-        Optional<Texture> loaded = loadUncached(location);
+        Optional<Texture> loaded = loadUncached(location, columns, rows, tile);
         synchronized (cache) {
-            cache.put(location, loaded);
+            cache.put(key, loaded);
             if (cache.size() > MAX_CACHED) {
                 Iterator<String> oldest = cache.keySet().iterator();
                 oldest.next();
@@ -60,6 +67,10 @@ public final class TextureLibrary {
 
     /** Like {@link #texture} but remembers nothing; for big textures the caller caches itself (font pages). */
     Optional<Texture> loadUncached(String location) {
+        return loadUncached(location, 1, 1, 0);
+    }
+
+    private Optional<Texture> loadUncached(String location, int columns, int rows, int tile) {
         Optional<byte[]> bytes = source.read(pathOf(location));
         if (!bytes.isPresent()) {
             return Optional.empty();
@@ -68,6 +79,21 @@ public final class TextureLibrary {
             ImageCodec.Pixels pixels = ImageCodec.decode(bytes.get(), 0, MAX_PIXELS);
             int w = pixels.width();
             int h = pixels.height();
+            if (columns != 1 || rows != 1) {
+                if (columns < 1 || rows < 1 || tile < 0 || tile / columns >= rows
+                    || w % columns != 0 || h % rows != 0) {
+                    return Optional.empty();
+                }
+                int width = w / columns;
+                int height = h / rows;
+                int x = (tile % columns) * width;
+                int y = (tile / columns) * height;
+                int[] cropped = new int[width * height];
+                for (int row = 0; row < height; row++) {
+                    System.arraycopy(pixels.argb(), (y + row) * w + x, cropped, row * width, width);
+                }
+                return Optional.of(new Texture(width, height, cropped));
+            }
             if (h > w && h % w == 0) {
                 // An animation strip: keep the first square frame.
                 int[] frame = new int[w * w];

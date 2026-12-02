@@ -58,6 +58,22 @@ class TextureLibraryTest {
     }
 
     @Test
+    void aTileUsesTheFullSheetEvenWhenItLooksLikeAnAnimationStrip() {
+        String name = "railcraft:blocks/tank";
+        int[] pixels = {0xFFFF0000, 0xFFFF0000, 0xFFFF0000, 0xFFFF0000,
+            0xFF00FF00, 0xFF00FF00, 0xFF00FF00, 0xFF00FF00};
+        TextureLibrary library = new TextureLibrary(new MemoryAssets().pixels(name, 2, 4, pixels));
+
+        assertThat(library.texture(name).get().pixel(0, 0)).isEqualTo(0xFFFF0000);
+        Texture second = library.texture(name, 1, 2, 1).get();
+        assertThat(second.width()).isEqualTo(2);
+        assertThat(second.height()).isEqualTo(2);
+        assertThat(second.pixel(0, 0)).isEqualTo(0xFF00FF00);
+        assertThat(library.texture(name, 1, 2, 1)).containsSame(second);
+        assertThat(library.texture(name, 1, 2, 2)).isEmpty();
+    }
+
+    @Test
     void aFileThatIsNotAPngIsJustMissing() {
         MemoryAssets assets = new MemoryAssets().add("assets/minecraft/textures/items/broken.png", new byte[] {1, 2, 3});
 

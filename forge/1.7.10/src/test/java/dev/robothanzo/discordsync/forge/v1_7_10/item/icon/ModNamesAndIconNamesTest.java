@@ -153,6 +153,16 @@ class ModNamesAndIconNamesTest {
     }
 
     @Test
+    void aConfiguredVariantCanUseTheGenericSpriteShippedByItsMod() throws IOException {
+        ModTextures.Root root = ModTextures.scan(jar("assets/m/textures/items/lootbag_generic.png"));
+
+        String[] candidates = ItemIcons.itemCandidates("m:lootbag", null, "item.lootbag",
+            "item.m.stone_age", roots(root));
+
+        assertThat(candidates[0]).isEqualTo("m:items/lootbag_generic");
+    }
+
+    @Test
     void aFileFurtherDownIsUsedOnlyWhenItsNameIsUnique() throws IOException {
         ModTextures.Root root = ModTextures.scan(jar("assets/m/textures/items/tools/pickaxe.png",
             "assets/m/textures/items/tools/axe.png", "assets/m/textures/items/other/axe.png"));

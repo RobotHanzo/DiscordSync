@@ -45,6 +45,14 @@ class IconReplayTest {
         }
     }
 
+    public static class BlockAtlasGems extends Gems {
+        @Override
+        @SideOnly(Side.CLIENT)
+        public int getSpriteNumber() {
+            return 0;
+        }
+    }
+
     /** Two passes: a tinted base and an untinted overlay on top. */
     public static class Dye extends Item {
         private IIcon base;
@@ -115,6 +123,14 @@ class IconReplayTest {
         assertThat(third.kind()).isEqualTo(IconSpec.Kind.SPRITE);
         assertThat(first(third.faces().get(0).get(0))).isEqualTo("gemmod:items/gem_2");
         assertThat(first(other.faces().get(0).get(0))).isEqualTo("gemmod:items/gem_3");
+    }
+
+    @Test
+    void anItemCanRegisterItsTexturesInTheBlockAtlas() {
+        BlockAtlasGems item = new BlockAtlasGems();
+        IconSpec spec = IconReplay.item(item, new ItemStack(item, 1, 2), HOMES, NO_FILES);
+
+        assertThat(first(spec.faces().get(0).get(0))).isEqualTo("gemmod:blocks/gem_2");
     }
 
     @Test
