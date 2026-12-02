@@ -107,7 +107,7 @@ public final class ItemIcons {
         Block block = Block.getBlockFromItem(item);
         try {
             if (block != null && block != Blocks.air) {
-                return block(block, registry, meta, textures(block.getClass(), registry), modIcons);
+                return block(block, stack, registry, meta, textures(block.getClass(), registry), modIcons);
             }
             return item(item, stack, registry, meta, textures(item.getClass(), registry), modIcons);
         } catch (RuntimeException e) {
@@ -155,7 +155,9 @@ public final class ItemIcons {
             String icon = iconName(item);
             return leather(stack, icon != null ? icon : name);
         }
-        Layer guess = Layer.of(itemCandidates(registry, iconName(item), item.getUnlocalizedName(), textures));
+        String unlocalized = item.getUnlocalizedName();
+        String variant = vanilla ? null : variantName(stack, unlocalized);
+        Layer guess = Layer.of(itemCandidates(registry, iconName(item), unlocalized, variant, textures));
         if (!vanilla && modIcons && TinkersIcons.isTool(item)) {
             IconSpec tool = TinkersIcons.tool(item, stack, textures);
             if (tool != null) {
@@ -210,7 +212,7 @@ public final class ItemIcons {
 
     // ------------------------------------------------------------------ blocks
 
-    private static IconSpec block(Block block, String registry, int meta, List<ModTextures.Root> textures,
+    private static IconSpec block(Block block, ItemStack stack, String registry, int meta, List<ModTextures.Root> textures,
                                   boolean modIcons) {
         if (ModNames.namespace(registry).equals("minecraft")) {
             IconSpec known = vanillaBlock(ModNames.path(registry), meta);
@@ -223,9 +225,16 @@ public final class ItemIcons {
             if (layered != null) {
                 return layered;
             }
+            IconSpec door = ExtraTreesIcons.door(block, meta, textures);
+            if (door != null) {
+                return door;
+            }
         }
         String texture = textureName(block);
-        List<String> raws = rawBlockNames(registry, texture, block.getUnlocalizedName());
+        String unlocalized = block.getUnlocalizedName();
+        List<String> raws = rawBlockNames(registry, texture, unlocalized);
+        List<String> variants = ModNames.namespace(registry).equals("minecraft") ? Collections.<String>emptyList()
+            : variantPaths(registry, variantName(stack, unlocalized));
         List<String> bases = blockBases(registry, raws);
         boolean flat = FLAT_RENDER_TYPES.contains(block.getRenderType());
         IconSpec guess;
@@ -240,6 +249,10 @@ public final class ItemIcons {
                     "_face_off", "_side", ""))),
                 Collections.singletonList(Layer.of(withSuffix(bases, textures, registry, raws, "_side", ""))),
                 1.0);
+        }
+        IconSpec variant = knownBlockVariant(variants, textures, registry, flat);
+        if (variant != null) {
+            guess = withGuesses(variant, guess);
         }
         IconSpec replayed = !modIcons || ModNames.namespace(registry).equals("minecraft") && !(block instanceof net.minecraft.block.BlockStairs) ? null
             : IconReplay.block(block, meta, !flat, ModTextures.homes(ModNames.namespace(registry)), textures);
@@ -512,7 +525,7 @@ public final class ItemIcons {
     private static final String[] STATE_SUFFIXES = {"_standby", "_uncast", "_00", "_empty"};
 
     /** Texture names to try for an item, best first: what its own files confirm, then what it was built with. */
-    static String[] itemCandidates(String registry, String iconString, String unlocalized,
+    static String[] itemCandidates(String registry, String iconString, String unlocalized, String variant,
                                    List<ModTextures.Root> textures) {
         String domain = ModNames.namespace(registry);
         List<String> homes = ModTextures.homes(domain);
@@ -521,6 +534,11 @@ public final class ItemIcons {
         names.add(ModNames.path(registry));
         names.add(stripPrefix(unlocalized, "item."));
         Set<String> out = new LinkedHashSet<String>();
+        for (String path : variantPaths(registry, variant)) {
+            for (ModTextures.Root root : textures) {
+                out.addAll(root.find("items", path, homes));
+            }
+        }
         boolean first = true;
         for (String raw : names) { // what the mod's own files really contain
             if (raw == null || raw.isEmpty()) {
@@ -556,6 +574,52 @@ public final class ItemIcons {
             }
         }
         return out.toArray(new String[0]);
+    }
+
+    private static String variantName(ItemStack stack, String unlocalized) {
+        try {
+            String variant = stack.getUnlocalizedName();
+            return variant == null || variant.equals(unlocalized) ? null : variant;
+        } catch (RuntimeException | LinkageError e) {
+            return null;
+        }
+    }
+
+    /** Translation keys for subtypes commonly include the actual asset name after the mod or registry prefix. */
+    private static List<String> variantPaths(String registry, String variant) {
+        if (variant == null || variant.isEmpty()) {
+            return Collections.emptyList();
+        }
+        String path = stripPrefix(stripPrefix(variant, "item."), "tile.");
+        String namespace = ModNames.namespace(registry);
+        if (path.regionMatches(true, 0, namespace + ".", 0, namespace.length() + 1)
+            || path.regionMatches(true, 0, namespace + ":", 0, namespace.length() + 1)) {
+            path = path.substring(namespace.length() + 1);
+        }
+        List<String> paths = new ArrayList<String>();
+        paths.add(path);
+        String group = stripPrefix(stripPrefix(ModNames.path(registry), "item."), "tile.");
+        if (path.startsWith(group + ".")) {
+            String subtype = path.substring(group.length() + 1);
+            paths.add(group + "/" + subtype);
+            paths.add(subtype);
+        }
+        return paths;
+    }
+
+    private static IconSpec knownBlockVariant(List<String> paths, List<ModTextures.Root> textures, String registry,
+                                              boolean flat) {
+        List<String> homes = ModTextures.homes(ModNames.namespace(registry));
+        for (String path : paths) {
+            for (ModTextures.Root root : textures) {
+                List<String> matches = root.find("blocks", path, homes);
+                if (!matches.isEmpty()) {
+                    Layer layer = Layer.of(matches.toArray(new String[0]));
+                    return flat ? sprite(layer) : IconSpec.cube(layer, layer, layer);
+                }
+            }
+        }
+        return null;
     }
 
     /** The names a block's textures start with, best first (before a texture domain is added). */

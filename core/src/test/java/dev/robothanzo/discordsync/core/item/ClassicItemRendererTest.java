@@ -137,6 +137,16 @@ class ClassicItemRendererTest {
     }
 
     @Test
+    void anOverlayOnlyModTextureStillDraws() throws Exception {
+        ItemSnapshot item = sword().icon(IconSpec.sprite(IconSpec.Layer.of("minecraft:items/no-base"),
+            IconSpec.Layer.of("minecraft:items/sword"))).build();
+
+        ImageCodec.Pixels icon = decode(render(item, new ItemRenderOptions(true, false, false, true, 1, 1)).get(0));
+
+        assertThat(icon.argb()[8 * 16 + 8]).isEqualTo(0xFFFF0000);
+    }
+
+    @Test
     void aLayerTriesItsCandidatesInOrder() throws Exception {
         ItemSnapshot item = sword().icon(IconSpec.sprite(
             IconSpec.Layer.of("minecraft:items/modded_name", "minecraft:items/other", "minecraft:items/sword"))).build();

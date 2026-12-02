@@ -55,7 +55,7 @@ class ModNamesAndIconNamesTest {
     @Test
     void aVanillaItemsCandidatesStartWithItsOwnTexture() {
         String[] candidates = ItemIcons.itemCandidates("minecraft:diamond_sword", "diamond_sword", "item.swordDiamond",
-            Collections.<ModTextures.Root>emptyList());
+            null, Collections.<ModTextures.Root>emptyList());
 
         assertThat(candidates[0]).isEqualTo("minecraft:items/diamond_sword");
         assertThat(candidates).contains("minecraft:items/diamond_sword_standby", "minecraft:items/swordDiamond");
@@ -65,7 +65,7 @@ class ModNamesAndIconNamesTest {
     @Test
     void aModItemTriesWhatItWasBuiltWithThenItsRegistryNameInItsOwnDomain() {
         String[] candidates = ItemIcons.itemCandidates("examplemod:gem", "examplemod:gems/ruby", "item.exampleGem",
-            Collections.<ModTextures.Root>emptyList());
+            null, Collections.<ModTextures.Root>emptyList());
 
         assertThat(candidates[0]).isEqualTo("examplemod:items/gems/ruby");
         assertThat(candidates).containsSubsequence("examplemod:items/gems/ruby", "minecraft:items/gem",
@@ -75,7 +75,7 @@ class ModNamesAndIconNamesTest {
 
     @Test
     void aModItemWithNoIconNameStillGetsCandidatesFromItsRegistryName() {
-        String[] candidates = ItemIcons.itemCandidates("examplemod:gem", null, null,
+        String[] candidates = ItemIcons.itemCandidates("examplemod:gem", null, null, null,
             Collections.<ModTextures.Root>emptyList());
 
         assertThat(candidates).contains("minecraft:items/gem", "examplemod:items/gem");
@@ -104,7 +104,7 @@ class ModNamesAndIconNamesTest {
 
     @Test
     void aModIdWithCapitalsFindsItsLowerCaseTextureFolder() {
-        String[] candidates = ItemIcons.itemCandidates("TexTest:noname", null, "item.noname",
+        String[] candidates = ItemIcons.itemCandidates("TexTest:noname", null, "item.noname", null,
             Collections.<ModTextures.Root>emptyList());
 
         assertThat(candidates).contains("textest:items/noname");
@@ -116,7 +116,7 @@ class ModNamesAndIconNamesTest {
             "assets/tinker/textures/items/Hammer.png", "assets/tinker/textures/blocks/anvil_top.png",
             "assets/tinker/lang/en_US.lang"));
 
-        String[] candidates = ItemIcons.itemCandidates("TConstruct:hammer", null, "item.hammer", roots(root));
+        String[] candidates = ItemIcons.itemCandidates("TConstruct:hammer", null, "item.hammer", null, roots(root));
 
         assertThat(candidates[0]).as("the real spelling of a file whose case differs").isEqualTo("tinker:items/Hammer");
     }
@@ -125,7 +125,7 @@ class ModNamesAndIconNamesTest {
     void aTextureInADifferentDomainThanTheModIdIsStillFound() throws IOException {
         ModTextures.Root root = ModTextures.scan(jar("assets/unrelatedtex/textures/items/unrelated.png"));
 
-        String[] candidates = ItemIcons.itemCandidates("TexTest:unrelated", null, "item.unrelated", roots(root));
+        String[] candidates = ItemIcons.itemCandidates("TexTest:unrelated", null, "item.unrelated", null, roots(root));
 
         assertThat(candidates[0]).isEqualTo("unrelatedtex:items/unrelated");
     }
@@ -135,9 +135,21 @@ class ModNamesAndIconNamesTest {
         ModTextures.Root root = ModTextures.scan(jar("assets/thermalfoundation/textures/items/material/ingotCopper.png"));
 
         String[] candidates = ItemIcons.itemCandidates("ThermalFoundation:material", "thermalfoundation:material/ingotcopper",
-            null, roots(root));
+            null, null, roots(root));
 
         assertThat(candidates[0]).isEqualTo("thermalfoundation:items/material/ingotCopper");
+    }
+
+    @Test
+    void theStacksTranslationKeyCanIdentifyTheTextureOfASubtype() throws IOException {
+        ModTextures.Root root = ModTextures.scan(jar("assets/m/textures/items/ingredients.png",
+            "assets/m/textures/items/ingredients/redLeaf.png", "assets/m/textures/items/ingredients/greenLeaf.png"));
+
+        String[] candidates = ItemIcons.itemCandidates("m:ingredients", "m:ingredients", "item.m.ingredients",
+            "item.m.ingredients.greenLeaf", roots(root));
+
+        assertThat(candidates).startsWith("m:items/ingredients/greenLeaf", "m:items/ingredients");
+        assertThat(candidates).doesNotContain("m:items/ingredients/redLeaf");
     }
 
     @Test

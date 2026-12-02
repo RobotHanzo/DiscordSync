@@ -109,9 +109,8 @@ public final class ClassicItemRenderer implements ItemRenderer {
         return canvas;
     }
 
-    /** Stacks the layers of one face (base first) into a single texture; the base layer must exist. */
+    /** Stacks the available layers of one face in draw order. */
     static Optional<Texture> composeFace(List<IconSpec.Layer> layers, TextureLibrary textures) {
-        Texture base = null;
         Canvas composed = null;
         for (IconSpec.Layer layer : layers) {
             Optional<Texture> found = Optional.empty();
@@ -122,14 +121,10 @@ public final class ClassicItemRenderer implements ItemRenderer {
                 }
             }
             if (!found.isPresent()) {
-                if (base == null) {
-                    return Optional.empty(); // without its base layer the face is meaningless
-                }
-                continue; // a missing overlay just is not drawn
+                continue;
             }
             Texture texture = found.get();
-            if (base == null) {
-                base = texture;
+            if (composed == null) {
                 composed = new Canvas(texture.width(), texture.height());
             }
             for (int y = 0; y < composed.height(); y++) {

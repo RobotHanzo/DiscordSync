@@ -456,7 +456,8 @@ public final class Ghost {
                         }
                         // A method that takes the icon register can only be called with the copy's own register type
                         // (the game's real one, or the stand-in), so its class is rebuilt to agree with the caller.
-                        if (removed || call.desc.contains(REGISTER_INTERNAL)) {
+                        if (removed || call.desc.contains(REGISTER_INTERNAL)
+                            || call.owner.equals("forestry/core/render/TextureManager")) {
                             rebuild(other, known, true);
                             known.put(owner, other);
                             classes.put(owner, write(other));
@@ -630,7 +631,28 @@ public final class Ghost {
         delegateBlockIcons(method, chain);
         redirectIconContainers(method);
         redirectGregTechFactories(method);
+        redirectForestryTextureManager(method);
         stubColorizers(method);
+    }
+
+    /** Forestry's copied texture manager keeps its registrations local to the replay. */
+    private static void redirectForestryTextureManager(MethodNode method) {
+        for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; ) {
+            AbstractInsnNode next = insn.getNext();
+            if (insn instanceof FieldInsnNode) {
+                FieldInsnNode field = (FieldInsnNode) insn;
+                if (field.owner.equals("forestry/api/core/ForestryAPI") && field.name.equals("textureManager")
+                    && field.desc.equals("Lforestry/api/core/ITextureManager;")) {
+                    if (insn.getOpcode() == Opcodes.PUTSTATIC) {
+                        method.instructions.set(insn, new InsnNode(Opcodes.POP));
+                    } else if (insn.getOpcode() == Opcodes.GETSTATIC) {
+                        method.instructions.set(insn, new MethodInsnNode(Opcodes.INVOKESTATIC,
+                            "forestry/core/render/TextureManager", "getInstance", "()Lforestry/core/render/TextureManager;", false));
+                    }
+                }
+            }
+            insn = next;
+        }
     }
 
     /**
