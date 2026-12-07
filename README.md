@@ -86,7 +86,7 @@ That's it — changes apply immediately; no restart is needed.
 | `/discord status` | admins | Connection, channel, webhook, linked accounts, server state |
 | `/discord reload` | admins | Re-read the config **and restart the Discord connection** |
 | `/discord config` | admins | Interactive settings menu (see below) |
-| `/discord download-icons` | admins | Install the captured inventory icon ZIP on the server |
+| `/discord update-icons` | admins | Install the captured inventory icon pack, or update it to the newest revision |
 
 "Admin" means the console, or operator level ≥ `general.admin-op-level` (default 3).
 
@@ -175,7 +175,11 @@ A player holding something types `[item]` anywhere in a chat line (the token is 
     of a block, every layer and tint of a multi-layer item is exactly what a client would draw. Where a mod keeps its
     textures in a helper of its own the icon code is read directly: **GregTech** (and GT++ and BartWorks, which build
     on its items) material icons with their color and overlay, and **Tinkers' Construct** tools, drawn from their parts
-    (handle, head, accessory) in the material of each. A mod id that differs from its asset folder (`TConstruct` and
+    (handle, head, accessory) in the material of each. **GregTech machines** (and everything else that is a meta
+    value of its machine block: hatches, buses, generators, multiblock controllers) are the exception: a server drops
+    the overlay textures of a machine's front and sides, so their icons come from the
+    [captured inventory icon pack](#missing-modded-item-icons) and are drawn as a plain casing without it. A mod id
+    that differs from its asset folder (`TConstruct` and
     `tinker`) or from it only in capitals does not matter. What cannot be worked out is shown without an icon, and the
     tooltip is still drawn. That is the case for items whose mod only creates their textures when a client starts
     (BuildCraft and Logistics pipes, for one) and for a few that draw from client-only registries (Applied Energistics 2
@@ -269,21 +273,45 @@ configuration stays active. Colors in in-game formats use `&` codes.
 
 Some modded items draw their inventory model with client-side rendering code. A captured icon pack contains
 the PNGs drawn by a client and is distributed separately from the DiscordSync jar. Use a pack made for your
-server's modpack and version. DiscordSync defaults to the
-[GTNH 2.9.2 inventory icon ZIP](https://github.com/RobotHanzo/DiscordSync/releases/download/gtnh-icons-2.9.2/inventory-icons.zip)
-on GitHub for Minecraft 1.7.10.
+server's modpack and version. DiscordSync manages the
+[GTNH 2.9.2 inventory icon pack](https://github.com/RobotHanzo/DiscordSync/releases/tag/gtnh-icons-2.9.2-r2) on GitHub for Minecraft 1.7.10
+(the list of packs and their newest revisions is [`packs/inventory-icons.json`](packs/inventory-icons.json)).
 
-1. Open **Textures** in the settings menu (`/discord config assets`).
-2. Click **Download inventory icons** or run `/discord download-icons` in game or
-   `discord download-icons` from the server console.
-3. DiscordSync saves the ZIP to `config/DiscordSync/assets/inventory-icons.zip` and reloads the item textures.
-   Check **Item pictures** in `/discord status`, then share the item again.
+**Installing:** open **Textures** in the settings menu (`/discord config assets`) and click **Install inventory
+icons**, or run `/discord update-icons` in game or `discord update-icons` from the server console. DiscordSync saves
+the ZIP to `config/DiscordSync/assets/inventory-icons.zip` and reloads the item textures. Check **Item pictures** in
+`/discord status`, then share the item again.
 
-To use another pack, set `assets.inventory-icons-url` to its direct HTTPS download URL. To switch installed
-packs, stop the server and move the old ZIP out of the assets folder before installing the new one.
+**Updating:** a pack is released again when icons are added (revision 1, 2, ...). When the server starts and then once
+a day, DiscordSync reads the pack list and, if the installed pack has a newer revision, logs it, shows it in
+`/discord status` and the **Textures** menu, and tells each admin once when they join, with an **[Update now]**
+button. The button, the menu's **Update inventory icons** and `/discord update-icons` all do the same thing: download the newest
+revision, check its size and SHA-256 against the list, and swap it in only if the whole pack is valid. The pack it
+replaces is kept as `assets/inventory-icons.zip.previous`; to undo an update, stop the server and move that file back.
+`/discord update-icons` also says when the pack is already up to date. A pack installed before revisions existed
+counts as revision 1.
+
+| Setting | What it does |
+|---|---|
+| `assets.check-icon-updates` | Look for a newer revision at start-up and daily (default on). Turn it off to never contact the pack list. |
+| `assets.inventory-icons-list-url` | The pack list to read. Blank turns the check off, and `/discord update-icons` installs the pack this version shipped with. |
+| `assets.inventory-icons-url` | Leave blank to let DiscordSync manage the pack. Set it to a direct HTTPS URL to install your own pack instead. It is installed once and never replaced or checked for updates. |
+
+To switch from one installed pack to another, stop the server and move the old ZIP out of the assets folder first.
 
 If the server cannot reach GitHub, download the ZIP on another machine and copy it to that location
 without extracting it. Run `/discord reload` to pick it up.
+
+GTNH 2.9.2 revision 2 adds the icons of GregTech's machines (DiscordSync 0.4.2 and newer draw them from the pack). If you
+installed revision 1, DiscordSync recommends the update itself; until it is installed, machines are drawn as a plain
+casing.
+
+**Making your own pack:** a pack is a ZIP with `assets/discordsync/textures/inventory/...png` at its root, plus an
+optional `discordsync-pack.json` (`{"id": "my-pack", "name": "My pack", "revision": 1}`) that says which pack and revision
+it is. `scripts/package-inventory-icons.py <capture> <out.zip> --id ... --name ... --revision ...` writes that file
+and prints the entry for a pack list: a JSON file `{"packs": [{"id", "name", "minecraft", "revision", "url",
+"sha256", "size", "notes"}]}`. Publish the list anywhere and point `assets.inventory-icons-list-url` at it to have
+DiscordSync recommend and install new revisions of your pack, raising `revision` for each upload.
 
 If an icon is still missing, check that the ZIP contains `assets/discordsync/textures/inventory/` at its
 root and matches the server's mod versions. Captured icons are keyed to item variants, so an uncaptured

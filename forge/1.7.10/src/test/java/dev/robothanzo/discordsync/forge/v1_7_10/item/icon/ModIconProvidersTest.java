@@ -4,6 +4,9 @@ import dev.robothanzo.discordsync.core.item.IconSpec;
 import dev.robothanzo.discordsync.forge.v1_7_10.item.ghost.IconRegister;
 import gregtech.api.interfaces.IIconContainer;
 import gregtech.api.interfaces.IToolStats;
+import gregtech.common.blocks.BlockMachines;
+import net.minecraft.block.Block;
+import net.minecraft.block.material.Material;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -211,5 +214,17 @@ class ModIconProvidersTest {
 
         assertThat(layers).hasSize(2);
         assertThat(layers.get(0).candidates()).contains("gregtech:items/materialicons/NONE/toolWrench");
+    }
+
+    @Test
+    void gregTechsMachineBlockIsRecognisedAsDrawnByTheClient() {
+        assertThat(GregTechBlockIcons.isMachine(new BlockMachines())).isTrue();
+        assertThat(GregTechBlockIcons.isMachine(new BlockMachines() { })).as("a subclass").isTrue();
+    }
+
+    @Test
+    void otherBlocksAreNotTakenForMachines() {
+        assertThat(GregTechBlockIcons.isMachine(new Block(Material.rock) { })).isFalse();
+        assertThat(GregTechBlockIcons.isMachine(null)).isFalse();
     }
 }

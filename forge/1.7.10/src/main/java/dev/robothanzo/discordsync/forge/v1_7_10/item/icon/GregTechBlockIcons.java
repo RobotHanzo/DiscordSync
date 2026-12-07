@@ -14,7 +14,27 @@ import java.util.List;
 final class GregTechBlockIcons {
     private static final List<String> HOMES = ModTextures.homes("gregtech");
 
+    /** The block every GregTech machine, hatch, cable and pipe is a meta value of (renamed after GTNH 2.8). */
+    private static final String[] MACHINE_BLOCKS = {"gregtech.common.blocks.BlockMachines",
+        "gregtech.common.blocks.GT_Block_Machines"};
+
     private GregTechBlockIcons() {
+    }
+
+    /**
+     * Whether this is GregTech's machine block. A machine's overlays (the front, the pipe sides, the display) are handed
+     * to its constructor and kept only by a client: a dedicated server drops them, so all that is left of the block is
+     * its plain casing and every machine would look like one gray cube. Its real picture needs a client's renderer.
+     */
+    static boolean isMachine(Block block) {
+        for (Class<?> type = block == null ? null : block.getClass(); type != null; type = type.getSuperclass()) {
+            for (String name : MACHINE_BLOCKS) {
+                if (type.getName().equals(name)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     static IconSpec block(Block block, int meta, List<ModTextures.Root> roots) {

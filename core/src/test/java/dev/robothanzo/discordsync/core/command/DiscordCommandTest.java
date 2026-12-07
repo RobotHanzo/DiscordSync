@@ -62,7 +62,7 @@ class DiscordCommandTest {
 
         String help = console.receivedJoined();
         for (String sub : new String[] {"help", "bugs", "link", "unlink", "whois", "status", "reload", "config",
-            "download-icons"}) {
+            "update-icons"}) {
             assertThat(help).as(sub).contains("/discord " + sub);
         }
         assertThat(help).contains("[admin]");
@@ -146,7 +146,7 @@ class DiscordCommandTest {
 
     @Test
     void adminCommandsAreRefusedForNormalPlayers() {
-        for (String sub : new String[] {"reload", "config", "status", "whois Steve", "download-icons"}) {
+        for (String sub : new String[] {"reload", "config", "status", "whois Steve", "update-icons", "download-icons"}) {
             FakePlayer p = fixture.platform.addPlayer("P" + sub.hashCode());
             command.execute(p, args(sub));
 

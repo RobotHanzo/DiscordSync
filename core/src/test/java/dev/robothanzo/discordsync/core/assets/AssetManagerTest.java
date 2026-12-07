@@ -12,9 +12,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -187,29 +184,204 @@ class AssetManagerTest {
             .isEqualTo(0xFF123456);
     }
 
-    @ParameterizedTest
-    @NullAndEmptySource
-    @ValueSource(strings = "https://example.com/inventory-icons.zip")
-    void downloadsAnInventoryPackAndRefreshesTheLibrary(String configuredUrl) throws Exception {
-        if (configuredUrl != null) {
-            config.set(Options.ASSETS_INVENTORY_ICONS_URL, configuredUrl);
+    // ------------------------------------------------------------------ the inventory icon pack and its updates
+
+    private static final String ICON = "discordsync:inventory/example/0";
+    private static final String PACK_URL = "https://example.com/packs/example-2.zip";
+    private static final String META_R1 = "{\"id\":\"example\",\"name\":\"Example pack\",\"revision\":1}";
+    private static final String META_R2 = "{\"id\":\"example\",\"name\":\"Example pack\",\"revision\":2}";
+
+    private static byte[] pack(String metadata, int color) throws IOException {
+        Map<String, byte[]> files = new java.util.LinkedHashMap<String, byte[]>(
+            new MemoryAssets().texture(ICON, 16, 16, color).files);
+        if (metadata != null) {
+            files.put("discordsync-pack.json", metadata.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
-        String url = configuredUrl == null || configuredUrl.isEmpty()
-            ? "https://github.com/RobotHanzo/DiscordSync/releases/download/gtnh-icons-2.9.2/inventory-icons.zip"
-            : configuredUrl;
+        return zip(files);
+    }
+
+    private static String sha256(byte[] bytes) throws Exception {
+        StringBuilder hex = new StringBuilder();
+        for (byte b : MessageDigest.getInstance("SHA-256").digest(bytes)) {
+            hex.append(String.format("%02x", b));
+        }
+        return hex.toString();
+    }
+
+    /** A pack list with one pack on offer; {@code sha256} is what the list claims the download hashes to. */
+    private static String list(int revision, String sha256, long size, String notes) {
+        return "{\"packs\":[{\"id\":\"example\",\"name\":\"Example pack\",\"minecraft\":\"1.0\",\"revision\":" + revision
+            + ",\"url\":\"" + PACK_URL + "\",\"sha256\":\"" + sha256 + "\",\"size\":" + size
+            + ",\"notes\":\"" + notes + "\"}]}";
+    }
+
+    private Path installed(byte[] pack) throws IOException {
+        Path file = InventoryIconPack.locate(dir);
+        Files.createDirectories(file.getParent());
+        Files.write(file, pack);
+        return file;
+    }
+
+    private void offline() {
         config.set(Options.ASSETS_DOWNLOAD, false);
         platform.mods = new MemoryAssets().font();
-        String icon = "discordsync:inventory/example/0";
-        byte[] pack = zip(new MemoryAssets().texture(icon, 16, 16, 0xFF123456).files);
-        http.serve(url, pack);
+    }
 
-        assertThat(assets.downloadInventoryIcons().get(5, TimeUnit.SECONDS)).isTrue();
+    private void awaitUpdateCheck() throws Exception {
+        assets.checkInventoryIconUpdate().get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void installsTheListedPackWhenNoneIsInstalled() throws Exception {
+        offline();
+        byte[] pack = pack(META_R2, 0xFF123456);
+        http.serve(Options.ICON_PACK_LIST_URL, list(2, sha256(pack), pack.length, "Adds machines."));
+        http.serve(PACK_URL, pack);
+
+        String message = assets.updateInventoryIcons().get(5, TimeUnit.SECONDS);
         awaitSettled();
 
+        assertThat(message).contains("installed").contains("Example pack, revision 2").contains("Adds machines.");
         assertThat(Files.readAllBytes(InventoryIconPack.locate(dir))).isEqualTo(pack);
-        assertThat(assets.library().get().texture(icon).get().pixel(0, 0)).isEqualTo(0xFF123456);
-        assertThat(assets.downloadInventoryIcons().get(5, TimeUnit.SECONDS)).isFalse();
-        assertThat(http.gets).containsExactly(url);
+        assertThat(assets.library().get().texture(ICON).get().pixel(0, 0)).isEqualTo(0xFF123456);
+        assertThat(http.gets).containsExactly(Options.ICON_PACK_LIST_URL, PACK_URL);
+        assertThat(assets.inventoryIconStatus()).isEqualTo("Example pack, revision 2");
+    }
+
+    @Test
+    void installsThePackThisVersionShippedWithWhenTheListCannotBeRead() throws Exception {
+        offline();
+        byte[] pack = pack(null, 0xFF123456);
+        http.serve(Options.BUILT_IN_ICON_PACK_URL, pack); // the list answers 404
+
+        String message = assets.updateInventoryIcons().get(5, TimeUnit.SECONDS);
+        awaitSettled();
+
+        assertThat(message).contains("installed");
+        assertThat(Files.readAllBytes(InventoryIconPack.locate(dir))).isEqualTo(pack);
+        assertThat(platform.log.warnings).anyMatch(w -> w.contains("pack list") && w.contains("HTTP 404"));
+    }
+
+    @Test
+    void anOlderRevisionIsReplacedAndTheOldPackIsKept() throws Exception {
+        offline();
+        byte[] old = pack(META_R1, 0xFF111111);
+        byte[] newer = pack(META_R2, 0xFF222222);
+        installed(old);
+        http.serve(Options.ICON_PACK_LIST_URL, list(2, sha256(newer), newer.length, ""));
+        http.serve(PACK_URL, newer);
+        assets.refresh();
+        awaitSettled();
+        assertThat(assets.library().get().texture(ICON).get().pixel(0, 0)).isEqualTo(0xFF111111);
+
+        String message = assets.updateInventoryIcons().get(5, TimeUnit.SECONDS);
+        awaitSettled();
+
+        assertThat(message).contains("updated to Example pack, revision 2").contains("revision 1")
+            .contains(InventoryIconPack.PREVIOUS_NAME);
+        assertThat(Files.readAllBytes(InventoryIconPack.locate(dir))).isEqualTo(newer);
+        assertThat(Files.readAllBytes(InventoryIconPack.locate(dir).resolveSibling(InventoryIconPack.PREVIOUS_NAME)))
+            .isEqualTo(old);
+        assertThat(assets.library().get().texture(ICON).get().pixel(0, 0)).as("the new icons are in use")
+            .isEqualTo(0xFF222222);
+    }
+
+    @Test
+    void aPackFromBeforeRevisionsCountsAsRevisionOne() throws Exception {
+        offline();
+        byte[] legacy = pack(null, 0xFF111111);
+        byte[] newer = pack(META_R2, 0xFF222222);
+        installed(legacy);
+        http.serve(Options.ICON_PACK_LIST_URL, list(2, sha256(newer), newer.length, ""));
+        http.serve(PACK_URL, newer);
+
+        assertThat(assets.updateInventoryIcons().get(5, TimeUnit.SECONDS)).contains("updated").contains("it was revision 1");
+        assertThat(Files.readAllBytes(InventoryIconPack.locate(dir))).isEqualTo(newer);
+    }
+
+    @Test
+    void saysSoAndDownloadsNothingWhenThePackIsUpToDate() throws Exception {
+        offline();
+        byte[] current = pack(META_R2, 0xFF222222);
+        installed(current);
+        http.serve(Options.ICON_PACK_LIST_URL, list(2, sha256(current), current.length, ""));
+
+        assertThat(assets.updateInventoryIcons().get(5, TimeUnit.SECONDS)).contains("up to date")
+            .contains("Example pack, revision 2");
+
+        assertThat(http.gets).containsExactly(Options.ICON_PACK_LIST_URL);
+        assertThat(Files.readAllBytes(InventoryIconPack.locate(dir))).isEqualTo(current);
+    }
+
+    @Test
+    void aDownloadThatDoesNotMatchItsListedChecksumChangesNothing() throws Exception {
+        offline();
+        byte[] old = pack(META_R1, 0xFF111111);
+        byte[] newer = pack(META_R2, 0xFF222222);
+        Path file = installed(old);
+        http.serve(Options.ICON_PACK_LIST_URL, list(2, sha256(old), newer.length, "")); // the checksum of another file
+        http.serve(PACK_URL, newer);
+
+        assertThatThrownBy(() -> assets.updateInventoryIcons().get(5, TimeUnit.SECONDS))
+            .isInstanceOf(ExecutionException.class)
+            .hasCauseInstanceOf(IOException.class)
+            .hasMessageContaining("checksum");
+
+        assertThat(Files.readAllBytes(file)).isEqualTo(old);
+        try (java.util.stream.Stream<Path> files = Files.list(file.getParent())) {
+            assertThat(files).containsExactly(file);
+        }
+    }
+
+    @Test
+    void aDownloadOfTheWrongSizeIsRefused() throws Exception {
+        offline();
+        byte[] newer = pack(META_R2, 0xFF222222);
+        http.serve(Options.ICON_PACK_LIST_URL, list(2, sha256(newer), newer.length + 1, ""));
+        http.serve(PACK_URL, newer);
+
+        assertThatThrownBy(() -> assets.updateInventoryIcons().get(5, TimeUnit.SECONDS))
+            .hasCauseInstanceOf(IOException.class).hasMessageContaining("size");
+        assertThat(Files.exists(InventoryIconPack.locate(dir))).isFalse();
+    }
+
+    @Test
+    void anUnreachablePackListIsReportedWhenThereIsAPackToUpdate() throws Exception {
+        offline();
+        installed(pack(META_R1, 0xFF111111)); // the list answers 404
+
+        assertThatThrownBy(() -> assets.updateInventoryIcons().get(5, TimeUnit.SECONDS))
+            .hasCauseInstanceOf(IOException.class).hasMessageContaining("Could not look up the newest");
+    }
+
+    @Test
+    void aPackFromAnAdminsOwnLinkIsInstalledOnceAndNeverReplaced() throws Exception {
+        offline();
+        String url = "https://example.com/inventory-icons.zip";
+        config.set(Options.ASSETS_INVENTORY_ICONS_URL, url);
+        byte[] pack = pack(null, 0xFF123456);
+        http.serve(url, pack);
+
+        assertThat(assets.updateInventoryIcons().get(5, TimeUnit.SECONDS)).contains("installed");
+        awaitSettled();
+        assertThat(Files.readAllBytes(InventoryIconPack.locate(dir))).isEqualTo(pack);
+        assertThat(assets.library().get().texture(ICON).get().pixel(0, 0)).isEqualTo(0xFF123456);
+
+        assertThat(assets.updateInventoryIcons().get(5, TimeUnit.SECONDS)).contains("already installed")
+            .contains("assets.inventory-icons-url");
+        assertThat(http.gets).as("no pack list is read for it").containsExactly(url);
+    }
+
+    @Test
+    void theOldDefaultLinkStillMeansLetDiscordSyncManageIt() throws Exception {
+        offline();
+        config.set(Options.ASSETS_INVENTORY_ICONS_URL, Options.LEGACY_ICON_PACK_URL);
+        byte[] pack = pack(META_R2, 0xFF123456);
+        http.serve(Options.ICON_PACK_LIST_URL, list(2, sha256(pack), pack.length, ""));
+        http.serve(PACK_URL, pack);
+
+        assertThat(assets.updateInventoryIcons().get(5, TimeUnit.SECONDS)).contains("installed");
+        assertThat(http.gets).containsExactly(Options.ICON_PACK_LIST_URL, PACK_URL);
     }
 
     @Test
@@ -222,7 +394,7 @@ class AssetManagerTest {
         assets.refresh();
         awaitSettled();
 
-        assertThatThrownBy(() -> assets.downloadInventoryIcons().get(5, TimeUnit.SECONDS))
+        assertThatThrownBy(() -> assets.updateInventoryIcons().get(5, TimeUnit.SECONDS))
             .isInstanceOf(ExecutionException.class)
             .hasCauseInstanceOf(IOException.class)
             .hasMessageContaining("assets other than valid captured inventory icons");
@@ -231,6 +403,101 @@ class AssetManagerTest {
             assertThat(files).isEmpty();
         }
         assertThat(assets.library()).isPresent();
+    }
+
+    @Test
+    void theUpdateCheckRecommendsANewerRevisionAndSaysSoOnce() throws Exception {
+        offline();
+        byte[] old = pack(META_R1, 0xFF111111);
+        installed(old);
+        http.serve(Options.ICON_PACK_LIST_URL, list(2, "", -1, "Adds machines."));
+        assets.refresh();
+        awaitSettled();
+        assertThat(assets.inventoryIconUpdate()).isEmpty();
+
+        awaitUpdateCheck();
+        awaitUpdateCheck();
+
+        IconPackUpdate update = assets.inventoryIconUpdate().get();
+        assertThat(update.latestRevision()).isEqualTo(2);
+        assertThat(update.installedRevision()).isEqualTo(1);
+        assertThat(update.summary()).contains("Example pack").contains("revision 2").contains("Adds machines.");
+        assertThat(assets.inventoryIconStatus()).contains("revision 1").contains("revision 2 is available")
+            .contains("/discord update-icons");
+        assertThat(platform.log.infos).filteredOn(l -> l.contains("newer inventory icon pack")).hasSize(1);
+        assertThat(Files.readAllBytes(InventoryIconPack.locate(dir))).as("nothing is downloaded by a check")
+            .isEqualTo(old);
+        assertThat(http.gets).doesNotContain(PACK_URL);
+    }
+
+    @Test
+    void theRecommendationEndsOnceThePackIsUpdated() throws Exception {
+        offline();
+        installed(pack(META_R1, 0xFF111111));
+        byte[] newer = pack(META_R2, 0xFF222222);
+        http.serve(Options.ICON_PACK_LIST_URL, list(2, sha256(newer), newer.length, ""));
+        http.serve(PACK_URL, newer);
+        awaitUpdateCheck();
+        assertThat(assets.inventoryIconUpdate()).isPresent();
+
+        assets.updateInventoryIcons().get(5, TimeUnit.SECONDS);
+
+        assertThat(assets.inventoryIconUpdate()).isEmpty();
+        assertThat(assets.inventoryIconStatus()).isEqualTo("Example pack, revision 2");
+    }
+
+    @Test
+    void theUpdateCheckDoesNothingWhenItIsTurnedOffOrThereIsNothingToUpdate() throws Exception {
+        offline();
+        http.serve(Options.ICON_PACK_LIST_URL, list(2, "", -1, ""));
+
+        awaitUpdateCheck(); // no pack installed
+        assertThat(assets.inventoryIconUpdate()).isEmpty();
+        assertThat(assets.inventoryIconStatus()).contains("not installed");
+
+        installed(pack(META_R1, 0xFF111111));
+        config.set(Options.ASSETS_CHECK_ICON_UPDATES, false);
+        awaitUpdateCheck();
+        assertThat(assets.inventoryIconUpdate()).isEmpty();
+
+        config.set(Options.ASSETS_CHECK_ICON_UPDATES, true);
+        config.set(Options.ASSETS_ICON_PACK_LIST_URL, "");
+        awaitUpdateCheck();
+        assertThat(assets.inventoryIconUpdate()).isEmpty();
+
+        config.set(Options.ASSETS_ICON_PACK_LIST_URL, Options.ICON_PACK_LIST_URL);
+        config.set(Options.ASSETS_INVENTORY_ICONS_URL, "https://example.com/mine.zip"); // an admin's own pack
+        awaitUpdateCheck();
+        assertThat(assets.inventoryIconUpdate()).isEmpty();
+        assertThat(http.gets).isEmpty();
+    }
+
+    @Test
+    void anUnreachableListDuringACheckIsQuiet() throws Exception {
+        offline();
+        installed(pack(META_R1, 0xFF111111)); // the list answers 404
+
+        awaitUpdateCheck();
+
+        assertThat(assets.inventoryIconUpdate()).isEmpty();
+        assertThat(platform.log.warnings).isEmpty();
+        assertThat(platform.log.errors).isEmpty();
+    }
+
+    @Test
+    void aMissingOrMalformedMetadataFileMeansRevisionOne() throws Exception {
+        Path none = installed(pack(null, 0xFF111111));
+        assertThat(InventoryIconPack.readInstalled(none).revision).isEqualTo(1);
+        assertThat(InventoryIconPack.readInstalled(none).id).isNull();
+
+        Path bad = installed(pack("{\"id\":\"../evil\",\"revision\":-4}", 0xFF111111));
+        assertThat(InventoryIconPack.readInstalled(bad).revision).isEqualTo(1);
+        assertThat(InventoryIconPack.readInstalled(bad).id).isNull();
+
+        Path garbage = installed(pack("not json", 0xFF111111));
+        assertThat(InventoryIconPack.readInstalled(garbage).revision).isEqualTo(1);
+
+        assertThat(InventoryIconPack.readInstalled(dir.resolve("assets").resolve("absent.zip"))).isNull();
     }
 
     @Test

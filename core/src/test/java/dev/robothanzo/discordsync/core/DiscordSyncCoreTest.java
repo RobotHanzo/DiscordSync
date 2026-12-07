@@ -14,12 +14,16 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -280,6 +284,37 @@ class DiscordSyncCoreTest {
         fixture.core.onPlayerDeath(steve, "Steve fell");
 
         assertThat(fixture.gateway.sentTexts()).containsExactly(":skull: Steve fell");
+    }
+
+    @Test
+    void anAdminIsToldOnceThatANewerIconPackCanBeInstalled() throws Exception {
+        fixture = CoreFixture.create(dir).enableAndConnect();
+        Path pack = Files.createDirectories(fixture.platform.dataDirectory().resolve("assets"))
+            .resolve("inventory-icons.zip");
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry("discordsync-pack.json"));
+            zip.write("{\"id\":\"example\",\"name\":\"Example pack\",\"revision\":1}"
+                .getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        Files.write(pack, bytes.toByteArray());
+        fixture.http.serve(Options.ICON_PACK_LIST_URL,
+            "{\"packs\":[{\"id\":\"example\",\"name\":\"Example pack\",\"minecraft\":\"1.0\",\"revision\":2,"
+                + "\"url\":\"https://example.com/pack.zip\",\"notes\":\"Adds machines.\"}]}");
+        fixture.core.assets().checkInventoryIconUpdate().get(5, TimeUnit.SECONDS);
+        FakePlayer admin = fixture.platform.addPlayer("Admin").op(4);
+        FakePlayer steve = fixture.platform.addPlayer("Steve");
+
+        fixture.core.onPlayerJoin(steve);
+        fixture.core.onPlayerJoin(admin);
+        fixture.core.onPlayerQuit(admin, DisconnectInfo.quit());
+        fixture.core.onPlayerJoin(admin);
+
+        assertThat(steve.receivedJoined()).as("only admins can act on it").doesNotContain("icon pack");
+        assertThat(admin.receivedJoined()).contains("A newer inventory icon pack is available")
+            .contains("Example pack, revision 2").contains("Adds machines.").contains("[Update now]");
+        assertThat(admin.received).as("said once, however often they join").hasSize(1);
     }
 
     // ------------------------------------------------------------------ whitelist

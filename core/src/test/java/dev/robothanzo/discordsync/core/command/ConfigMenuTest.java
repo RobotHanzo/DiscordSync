@@ -1,19 +1,30 @@
 package dev.robothanzo.discordsync.core.command;
 
+import dev.robothanzo.discordsync.core.assets.AssetManager;
 import dev.robothanzo.discordsync.core.config.ConfigManager;
 import dev.robothanzo.discordsync.core.config.Options;
 import dev.robothanzo.discordsync.core.config.WhitelistMode;
 import dev.robothanzo.discordsync.core.testsupport.FakeConsole;
+import dev.robothanzo.discordsync.core.testsupport.FakeHttp;
+import dev.robothanzo.discordsync.core.testsupport.FakePlatform;
 import dev.robothanzo.discordsync.core.testsupport.RecordingLogger;
 import dev.robothanzo.discordsync.core.text.McText;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,6 +36,7 @@ class ConfigMenuTest {
     private ConfigManager manager;
     private ConfigMenu menu;
     private FakeConsole console;
+    private AssetManager assets;
 
     @BeforeEach
     void setUp() {
@@ -33,6 +45,13 @@ class ConfigMenuTest {
         manager.load();
         menu = new ConfigMenu(manager);
         console = new FakeConsole();
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (assets != null) {
+            assets.shutdown();
+        }
     }
 
     private void run(String line) {
@@ -107,11 +126,65 @@ class ConfigMenuTest {
     }
 
     @Test
-    void assetsMenuOffersTheInventoryIconDownloadCommand() {
+    void assetsMenuOffersTheInventoryIconUpdateCommand() {
         run("assets");
 
-        assertThat(console.receivedJoined()).contains("inventory-icons-url").contains("[Download inventory icons]");
-        assertThat(clickCommands()).contains("RUN_COMMAND:/discord download-icons");
+        assertThat(console.receivedJoined()).contains("inventory-icons-url").contains("[Update inventory icons]");
+        assertThat(clickCommands()).contains("RUN_COMMAND:/discord update-icons");
+    }
+
+    /** A menu that knows which icon pack is installed (revision 1 or 2 of "Example pack", or none) and what is on offer. */
+    private void menuWithIconPack(int installedRevision, int offeredRevision) throws Exception {
+        if (installedRevision > 0) {
+            Path pack = Files.createDirectories(dir.resolve("assets")).resolve("inventory-icons.zip");
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+                zip.putNextEntry(new ZipEntry("discordsync-pack.json"));
+                zip.write(("{\"id\":\"example\",\"name\":\"Example pack\",\"revision\":" + installedRevision + "}")
+                    .getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+            Files.write(pack, bytes.toByteArray());
+        }
+        FakeHttp http = new FakeHttp().serve(Options.ICON_PACK_LIST_URL,
+            "{\"packs\":[{\"id\":\"example\",\"name\":\"Example pack\",\"minecraft\":\"1.0\",\"revision\":"
+                + offeredRevision + ",\"url\":\"https://example.com/pack.zip\"}]}");
+        assets = new AssetManager(new FakePlatform(dir), manager::get, http);
+        assets.checkInventoryIconUpdate().get(5, TimeUnit.SECONDS);
+        menu = new ConfigMenu(manager, assets);
+    }
+
+    @Test
+    void assetsMenuOffersToInstallTheIconPackWhenThereIsNone() throws Exception {
+        menuWithIconPack(0, 2);
+
+        run("assets");
+
+        assertThat(console.receivedJoined()).contains("Inventory icons:").contains("not installed")
+            .contains("[Install inventory icons]");
+        assertThat(clickCommands()).contains("RUN_COMMAND:/discord update-icons");
+    }
+
+    @Test
+    void assetsMenuShowsTheInstalledPackAndOffersACheck() throws Exception {
+        menuWithIconPack(2, 2);
+
+        run("assets");
+
+        assertThat(console.receivedJoined()).contains("Example pack, revision 2").contains("[Check for icon updates]")
+            .doesNotContain("is available");
+        assertThat(clickCommands()).contains("RUN_COMMAND:/discord update-icons");
+    }
+
+    @Test
+    void assetsMenuRecommendsANewerIconPackRevision() throws Exception {
+        menuWithIconPack(1, 2);
+
+        run("assets");
+
+        assertThat(console.receivedJoined()).contains("Example pack, revision 1")
+            .contains("revision 2 is available").contains("[Update inventory icons to revision 2]");
+        assertThat(clickCommands()).contains("RUN_COMMAND:/discord update-icons");
     }
 
     @Test

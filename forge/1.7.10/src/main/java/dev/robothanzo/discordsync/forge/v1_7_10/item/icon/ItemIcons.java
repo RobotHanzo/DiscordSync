@@ -109,8 +109,12 @@ public final class ItemIcons {
         } catch (RuntimeException | LinkageError e) {
             icon = IconSpec.none();
         }
-        return ModNames.namespace(registry).equals("minecraft") ? icon
-            : icon.withFallback(InventoryIconPaths.fallback(registry, stack));
+        if (ModNames.namespace(registry).equals("minecraft")) {
+            return icon;
+        }
+        IconSpec withSprite = icon.withFallback(InventoryIconPaths.fallback(registry, stack));
+        // What the names of a machine block lead to is a stand-in; the client's own picture is the right one.
+        return GregTechBlockIcons.isMachine(Block.getBlockFromItem(item)) ? withSprite.preferringFallback() : withSprite;
     }
 
     private static IconSpec resolve(ItemStack stack, Item item, String registry, boolean modIcons) {

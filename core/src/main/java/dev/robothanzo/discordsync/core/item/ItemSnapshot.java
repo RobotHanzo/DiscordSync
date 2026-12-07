@@ -101,7 +101,8 @@ public final class ItemSnapshot {
     public String cacheKey() {
         StringBuilder sb = new StringBuilder();
         sb.append(id).append('|').append(count).append('|').append(glint).append('|').append(damage).append('|')
-            .append(icon).append('|').append(modName);
+            .append(icon).append('|').append(icon.fallback()).append(icon.fallbackFirst() ? "!" : "").append('|')
+            .append(modName);
         for (String line : tooltip) {
             sb.append('\n').append(line);
         }

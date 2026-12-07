@@ -214,10 +214,29 @@ public final class Options {
     public static final ConfigOption<List<String>> ASSETS_PACKS = opt("assets.resource-packs", Codecs.STRING_LIST, NONE,
         "Extra resource packs or client jars (.zip or .jar; a path relative to this file's folder, or absolute).\n"
             + "They are searched before the downloaded jar, so a texture pack changes how item pictures look.");
+    /** The pack list of this project's own inventory icon packs. */
+    public static final String ICON_PACK_LIST_URL =
+        "https://raw.githubusercontent.com/RobotHanzo/DiscordSync/main/packs/inventory-icons.json";
+    /** The pack DiscordSync installs when the pack list cannot be reached. */
+    public static final String BUILT_IN_ICON_PACK_URL =
+        "https://github.com/RobotHanzo/DiscordSync/releases/download/gtnh-icons-2.9.2-r2/inventory-icons.zip";
+    /** What this option was set to by default before packs could be updated: still means "let DiscordSync manage it". */
+    public static final String LEGACY_ICON_PACK_URL =
+        "https://github.com/RobotHanzo/DiscordSync/releases/download/gtnh-icons-2.9.2/inventory-icons.zip";
+
     public static final ConfigOption<String> ASSETS_INVENTORY_ICONS_URL = opt("assets.inventory-icons-url", Codecs.STRING,
-        "https://github.com/RobotHanzo/DiscordSync/releases/download/gtnh-icons-2.9.2/inventory-icons.zip",
-        "Direct HTTPS link used by /discord download-icons. The default (also used when blank) is the GTNH 2.9.2\n"
-            + "inventory icon pack on GitHub. Set a different URL to use a pack for another modpack or version.");
+        "",
+        "Leave blank to let DiscordSync manage the inventory icon pack (the GTNH pack on GitHub): /discord update-icons\n"
+            + "installs it and later brings it up to date. Set a direct HTTPS link to use a pack for another modpack or\n"
+            + "version instead; DiscordSync then installs that file but never updates it.");
+    public static final ConfigOption<Boolean> ASSETS_CHECK_ICON_UPDATES = opt("assets.check-icon-updates",
+        Codecs.BOOLEAN, true,
+        "Look for a newer inventory icon pack when the server starts and then once a day, and recommend it to admins\n"
+            + "(in the log, in /discord status and when an admin joins). Nothing is ever downloaded without a command.");
+    public static final ConfigOption<String> ASSETS_ICON_PACK_LIST_URL = opt("assets.inventory-icons-list-url",
+        Codecs.STRING, ICON_PACK_LIST_URL,
+        "The list of inventory icon packs and their newest revisions that the update check reads (a small JSON file).\n"
+            + "Blank turns the update check off, and /discord update-icons then installs the pack DiscordSync shipped with.");
 
     // ------------------------------------------------------------------ events
 

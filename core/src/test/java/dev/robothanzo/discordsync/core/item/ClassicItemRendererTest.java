@@ -200,6 +200,26 @@ class ClassicItemRendererTest {
     }
 
     @Test
+    void aCapturedSpriteWinsOverTheLayersWhenTheItemAsksForIt() throws Exception {
+        ItemSnapshot item = sword().icon(IconSpec.sprite(IconSpec.Layer.of("minecraft:items/sword"))
+            .withFallback(IconSpec.Layer.of("minecraft:items/white")).preferringFallback()).build();
+
+        ImageCodec.Pixels icon = decode(render(item, BOTH_SEPARATE).get(0));
+
+        assertThat(icon.argb()[icon.width() / 2 + icon.height() / 2 * icon.width()]).isEqualTo(0xFFFFFFFF);
+    }
+
+    @Test
+    void theLayersStillDrawWhenAPreferredSpriteIsNotInstalled() throws Exception {
+        ItemSnapshot item = sword().icon(IconSpec.sprite(IconSpec.Layer.of("minecraft:items/sword"))
+            .withFallback(IconSpec.Layer.of("minecraft:items/not_captured")).preferringFallback()).build();
+
+        ImageCodec.Pixels icon = decode(render(item, BOTH_SEPARATE).get(0));
+
+        assertThat(icon.argb()[icon.width() / 2 + icon.height() / 2 * icon.width()]).isEqualTo(0xFFFF0000);
+    }
+
+    @Test
     void aStackShowsItsCountAndGrowsTheIconToHoldIt() throws Exception {
         ImageCodec.Pixels one = decode(render(sword().build(), new ItemRenderOptions(true, false, false, true, 2, 1)).get(0));
         ImageCodec.Pixels many = decode(render(sword().count(64).build(),
@@ -313,5 +333,12 @@ class ClassicItemRendererTest {
     void theModNameParticipatesInTheCacheKey() {
         assertThat(sword().modName("A").build().cacheKey()).isNotEqualTo(sword().modName("B").build().cacheKey());
         assertThat(sword().build().cacheKey()).isEqualTo(sword().build().cacheKey());
+        IconSpec layers = IconSpec.sprite(IconSpec.Layer.of("minecraft:items/sword"));
+        assertThat(sword().icon(layers.withFallback(IconSpec.Layer.of("a:inventory/x/1"))).build().cacheKey())
+            .as("the captured sprite is part of what is drawn")
+            .isNotEqualTo(sword().icon(layers.withFallback(IconSpec.Layer.of("a:inventory/x/2"))).build().cacheKey());
+        assertThat(sword().icon(layers.withFallback(IconSpec.Layer.of("a:inventory/x/1")).preferringFallback()).build()
+            .cacheKey()).isNotEqualTo(sword().icon(layers.withFallback(IconSpec.Layer.of("a:inventory/x/1"))).build()
+            .cacheKey());
     }
 }

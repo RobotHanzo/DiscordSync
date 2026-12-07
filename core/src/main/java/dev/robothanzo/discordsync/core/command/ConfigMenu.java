@@ -1,5 +1,7 @@
 package dev.robothanzo.discordsync.core.command;
 
+import dev.robothanzo.discordsync.core.assets.AssetManager;
+import dev.robothanzo.discordsync.core.assets.IconPackUpdate;
 import dev.robothanzo.discordsync.core.config.ConfigException;
 import dev.robothanzo.discordsync.core.config.ConfigManager;
 import dev.robothanzo.discordsync.core.config.ConfigOption;
@@ -14,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 /**
  * The interactive {@code /discord config} editor. Everything is rendered as clickable chat lines generated from
@@ -27,9 +30,16 @@ public final class ConfigMenu {
     private static final String BASE = "/discord config";
 
     private final ConfigManager manager;
+    /** Tells which inventory icon pack is installed; {@code null} where that is not known (tests). */
+    private final AssetManager assets;
 
     public ConfigMenu(ConfigManager manager) {
+        this(manager, null);
+    }
+
+    public ConfigMenu(ConfigManager manager, AssetManager assets) {
         this.manager = manager;
+        this.assets = assets;
     }
 
     // ------------------------------------------------------------------ entry point
@@ -124,8 +134,7 @@ public final class ConfigMenu {
             lines.add(row(options.get(i), cfg));
         }
         if ("assets".equals(section)) {
-            lines.add(button("[Download inventory icons]", McColor.AQUA, "/discord download-icons",
-                "Install the GTNH 2.9.2 pack from GitHub or the pack set in inventory-icons-url"));
+            lines.addAll(iconPackLines());
         }
         McText nav = McText.empty().append(button("[« Sections]", McColor.AQUA, BASE, "Back to the main menu"));
         if (page > 1) {
@@ -135,6 +144,32 @@ public final class ConfigMenu {
             nav.append(" ").append(button("[Next ›]", McColor.AQUA, BASE + " " + section + " " + (page + 1), "Next page"));
         }
         lines.add(nav);
+        return lines;
+    }
+
+    /** Which inventory icon pack is installed, and the one button that installs it or brings it up to date. */
+    private List<McText> iconPackLines() {
+        List<McText> lines = new ArrayList<McText>();
+        String command = "/discord update-icons";
+        if (assets == null) {
+            lines.add(button("[Update inventory icons]", McColor.AQUA, command,
+                "Install the inventory icon pack, or update it to the newest revision"));
+            return lines;
+        }
+        lines.add(McText.of(" Inventory icons: ").color(McColor.YELLOW)
+            .append(McText.of(assets.inventoryIconStatus()).color(McColor.GRAY)));
+        Optional<IconPackUpdate> update = assets.inventoryIconUpdate();
+        if (update.isPresent()) {
+            IconPackUpdate newer = update.get();
+            lines.add(button("[Update inventory icons to revision " + newer.latestRevision() + "]", McColor.GOLD, command,
+                newer.summary()));
+        } else if (assets.hasInventoryIcons()) {
+            lines.add(button("[Check for icon updates]", McColor.AQUA, command,
+                "Look for a newer inventory icon pack and install it"));
+        } else {
+            lines.add(button("[Install inventory icons]", McColor.AQUA, command,
+                "Download the inventory icon pack (the GTNH pack unless assets.inventory-icons-url says otherwise)"));
+        }
         return lines;
     }
 

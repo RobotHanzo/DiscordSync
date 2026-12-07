@@ -1,6 +1,7 @@
 package dev.robothanzo.discordsync.core;
 
 import dev.robothanzo.discordsync.core.assets.AssetManager;
+import dev.robothanzo.discordsync.core.assets.IconPackUpdate;
 import dev.robothanzo.discordsync.core.bridge.ChatBridge;
 import dev.robothanzo.discordsync.core.bridge.EventAnnouncer;
 import dev.robothanzo.discordsync.core.command.DiscordCommand;
@@ -36,6 +37,7 @@ import dev.robothanzo.discordsync.core.platform.Platform;
 import dev.robothanzo.discordsync.core.platform.PlatformLogger;
 import dev.robothanzo.discordsync.core.platform.PlatformPlayer;
 import dev.robothanzo.discordsync.core.status.StatusPublisher;
+import dev.robothanzo.discordsync.core.text.McColor;
 import dev.robothanzo.discordsync.core.text.McText;
 
 import java.io.IOException;
@@ -117,6 +119,8 @@ public final class DiscordSyncCore {
     private final AtomicInteger generation = new AtomicInteger();
     private final List<Runnable> whenReady = new ArrayList<Runnable>();
     private final Set<UUID> turnedAway = ConcurrentHashMap.newKeySet();
+    /** The admins who were told about a newer inventory icon pack ("uuid/revision"), so that it is said once. */
+    private final Set<String> iconUpdateTold = ConcurrentHashMap.newKeySet();
     private final Thread shutdownHook;
 
     private volatile boolean enabled;
@@ -537,6 +541,7 @@ public final class DiscordSyncCore {
         whitelist.evaluate(player).whenComplete((decision, error) -> {
             if (error != null || decision.isAllowed()) {
                 announcer.announcePlayer(EventType.JOIN, player.name());
+                recommendIconUpdate(player);
                 return;
             }
             turnedAway.add(player.uuid());
@@ -549,6 +554,25 @@ public final class DiscordSyncCore {
                     player.kick(message);
                 }
             });
+        });
+    }
+
+    /** Tells an admin, once, that a newer inventory icon pack can be installed with one click. */
+    private void recommendIconUpdate(final PlatformPlayer player) {
+        Optional<IconPackUpdate> update = assets.inventoryIconUpdate();
+        if (!update.isPresent() || player.permissionLevel() < config().get(Options.ADMIN_OP_LEVEL)
+            || !iconUpdateTold.add(player.uuid() + "/" + update.get().latestRevision())) {
+            return;
+        }
+        final McText message = McText.of("[DiscordSync] ").color(McColor.GOLD)
+            .append(McText.of(update.get().summary() + " ").color(McColor.GRAY))
+            .append(McText.of("[Update now]").color(McColor.GREEN).onClickRun("/discord update-icons")
+                .onHover("&7Install revision " + update.get().latestRevision() + " of the inventory icon pack"));
+        platform.runOnServerThread(new Runnable() {
+            @Override
+            public void run() {
+                player.sendMessage(message);
+            }
         });
     }
 

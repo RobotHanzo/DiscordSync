@@ -107,16 +107,19 @@ public final class IconSpec {
     private final List<List<Layer>> faces;
     private final double cubeHeight;
     private final List<Layer> fallback;
+    private final boolean fallbackFirst;
 
     private IconSpec(Kind kind, List<List<Layer>> faces, double cubeHeight) {
-        this(kind, faces, cubeHeight, Collections.<Layer>emptyList());
+        this(kind, faces, cubeHeight, Collections.<Layer>emptyList(), false);
     }
 
-    private IconSpec(Kind kind, List<List<Layer>> faces, double cubeHeight, List<Layer> fallback) {
+    private IconSpec(Kind kind, List<List<Layer>> faces, double cubeHeight, List<Layer> fallback,
+                     boolean fallbackFirst) {
         this.kind = kind;
         this.faces = faces;
         this.cubeHeight = cubeHeight;
         this.fallback = fallback;
+        this.fallbackFirst = fallbackFirst;
     }
 
     public static IconSpec none() {
@@ -165,11 +168,25 @@ public final class IconSpec {
 
     /** An inventory sprite used when the ordinary layers cannot be drawn. */
     public IconSpec withFallback(Layer sprite) {
-        return new IconSpec(kind, faces, cubeHeight, Collections.singletonList(sprite));
+        return new IconSpec(kind, faces, cubeHeight, Collections.singletonList(sprite), fallbackFirst);
+    }
+
+    /**
+     * Draws the fallback sprite in preference to the layers whenever it exists, and the layers only when it does not.
+     * For items whose real picture is made by the game client's own renderer: the layers are then a rough stand-in
+     * that must not win over the exact sprite.
+     */
+    public IconSpec preferringFallback() {
+        return new IconSpec(kind, faces, cubeHeight, fallback, true);
     }
 
     public List<Layer> fallback() {
         return fallback;
+    }
+
+    /** Whether the fallback sprite is tried before the layers (see {@link #preferringFallback()}). */
+    public boolean fallbackFirst() {
+        return fallbackFirst;
     }
 
     @Override

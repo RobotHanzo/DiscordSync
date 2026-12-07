@@ -15,9 +15,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /**
@@ -32,7 +33,7 @@ public final class AssetManager {
     private final Supplier<DiscordSyncConfig> config;
     private final HttpTransport http;
     private final PlatformLogger logger;
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(new ThreadFactory() {
+    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(new ThreadFactory() {
         @Override
         public Thread newThread(Runnable r) {
             Thread t = new Thread(r, "DiscordSync-Assets");
@@ -43,7 +44,10 @@ public final class AssetManager {
 
     private final List<ZipAssetSource> open = new ArrayList<ZipAssetSource>();
     private int generation;
-    private CompletableFuture<Boolean> inventoryDownload;
+    private CompletableFuture<String> iconUpdate;
+    private boolean updateChecksScheduled;
+    private volatile InventoryIconPack.Installed installedPack;
+    private volatile IconPackUpdate recommendedUpdate;
     private volatile TextureLibrary library;
     private volatile String status = "not loaded";
 
@@ -64,29 +68,212 @@ public final class AssetManager {
         return status;
     }
 
-    /** Installs the configured inventory icon pack and queues an asset refresh on success. */
-    public synchronized CompletableFuture<Boolean> downloadInventoryIcons() {
-        if (inventoryDownload != null && !inventoryDownload.isDone()) {
-            return inventoryDownload;
+    // ------------------------------------------------------------------ inventory icon pack
+
+    /** How often the pack list is read for a newer revision. */
+    private static final long UPDATE_CHECK_SECONDS = TimeUnit.DAYS.toSeconds(1);
+
+    /**
+     * Installs the inventory icon pack, or brings the installed one up to date, and queues an asset refresh. The
+     * result is a sentence for the admin: what was installed, or that nothing newer exists.
+     */
+    public synchronized CompletableFuture<String> updateInventoryIcons() {
+        if (iconUpdate != null && !iconUpdate.isDone()) {
+            return iconUpdate;
         }
-        CompletableFuture<Boolean> result = new CompletableFuture<Boolean>();
-        inventoryDownload = result;
-        String configuredUrl = config.get().get(Options.ASSETS_INVENTORY_ICONS_URL).trim();
-        String url = configuredUrl.isEmpty() ? Options.ASSETS_INVENTORY_ICONS_URL.defaultValue() : configuredUrl;
+        final CompletableFuture<String> result = new CompletableFuture<String>();
+        iconUpdate = result;
         if (worker.isShutdown()) {
             result.completeExceptionally(new IOException("The item texture loader is stopped."));
             return result;
         }
-        worker.execute(() -> {
-            try {
-                boolean installed = InventoryIconPack.install(InventoryIconPack.locate(platform.dataDirectory()), url, http);
-                refresh();
-                result.complete(installed);
-            } catch (IOException | RuntimeException e) {
-                result.completeExceptionally(e);
+        worker.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    result.complete(installOrUpdate());
+                } catch (IOException | RuntimeException e) {
+                    result.completeExceptionally(e);
+                }
             }
         });
         return result;
+    }
+
+    /** Looks for a newer revision of the installed pack now (it also happens daily), and says when it is done. */
+    public CompletableFuture<Void> checkInventoryIconUpdate() {
+        final CompletableFuture<Void> result = new CompletableFuture<Void>();
+        try {
+            worker.execute(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        checkForUpdate();
+                        result.complete(null);
+                    } catch (RuntimeException e) {
+                        result.completeExceptionally(e);
+                    }
+                }
+            });
+        } catch (RuntimeException e) {
+            result.completeExceptionally(e); // stopped
+        }
+        return result;
+    }
+
+    /** The newer pack that was last found for the installed one, when there is one. */
+    public Optional<IconPackUpdate> inventoryIconUpdate() {
+        return Optional.ofNullable(recommendedUpdate);
+    }
+
+    /** One line for {@code /discord status}: which pack is installed and whether a newer one is out. */
+    public String inventoryIconStatus() {
+        InventoryIconPack.Installed installed = installedPack;
+        if (installed == null) {
+            return "not installed (/discord update-icons installs it)";
+        }
+        IconPackUpdate update = recommendedUpdate;
+        return installed.describe() + (update == null ? ""
+            : "; revision " + update.latestRevision() + " is available (/discord update-icons)");
+    }
+
+    /** Whether an inventory icon pack is installed. */
+    public boolean hasInventoryIcons() {
+        return installedPack != null;
+    }
+
+    /** A pack list and pack of this project's own, as opposed to a pack from a link the admin set. */
+    private boolean isManaged(DiscordSyncConfig cfg) {
+        String url = cfg.get(Options.ASSETS_INVENTORY_ICONS_URL).trim();
+        return url.isEmpty() || url.equals(Options.LEGACY_ICON_PACK_URL) || url.equals(Options.BUILT_IN_ICON_PACK_URL);
+    }
+
+    private String installOrUpdate() throws IOException {
+        DiscordSyncConfig cfg = config.get();
+        Path target = InventoryIconPack.locate(platform.dataDirectory());
+        InventoryIconPack.Installed installed = InventoryIconPack.readInstalled(target);
+        if (!isManaged(cfg)) { // the admin's own pack: installed once, never replaced behind their back
+            String url = cfg.get(Options.ASSETS_INVENTORY_ICONS_URL).trim();
+            if (installed != null) {
+                return "An inventory icon pack is already installed. DiscordSync only updates the pack it manages "
+                    + "(leave assets.inventory-icons-url blank); to change this one, replace the file by hand.";
+            }
+            fetchPack(target, url, "", -1);
+            return "Inventory icons installed in assets/" + InventoryIconPack.FILE_NAME + ".";
+        }
+
+        String listUrl = cfg.get(Options.ASSETS_ICON_PACK_LIST_URL).trim();
+        IconPackManifest.Offer offer = null;
+        IOException listFailure = null;
+        if (!listUrl.isEmpty()) {
+            try {
+                offer = IconPackManifest.pick(IconPackManifest.fetch(http, listUrl),
+                    installed == null ? null : installed.id, platform.minecraftVersion());
+            } catch (IOException e) {
+                listFailure = e;
+            }
+        }
+        if (offer == null) {
+            if (installed != null) {
+                if (listFailure != null) {
+                    throw new IOException("Could not look up the newest inventory icon pack: "
+                        + listFailure.getMessage(), listFailure);
+                }
+                return "The inventory icon pack is up to date (" + installed.describe() + ").";
+            }
+            if (listFailure != null) {
+                logger.warn("Could not read the inventory icon pack list (" + listFailure.getMessage()
+                    + "); installing the pack this DiscordSync was released with.");
+            }
+            fetchPack(target, Options.BUILT_IN_ICON_PACK_URL, "", -1);
+            return "Inventory icons installed in assets/" + InventoryIconPack.FILE_NAME + ".";
+        }
+        if (installed != null && offer.revision <= installed.revision) {
+            return "The inventory icon pack is up to date (" + installed.describe() + ").";
+        }
+        fetchPack(target, offer.url, offer.sha256, offer.size);
+        String what = offer.name + ", revision " + offer.revision;
+        return (installed == null ? "Inventory icons installed: " + what + "."
+            : "Inventory icons updated to " + what + " (it was revision " + installed.revision + "). The old pack is "
+            + "kept as assets/" + InventoryIconPack.PREVIOUS_NAME + ".")
+            + (offer.notes.isEmpty() ? "" : " " + offer.notes);
+    }
+
+    private void fetchPack(Path target, String url, String sha256, long size) throws IOException {
+        final boolean[] released = new boolean[1];
+        try {
+            InventoryIconPack.fetch(target, url, sha256, size, http, new Runnable() {
+                @Override
+                public void run() {
+                    released[0] = true;
+                    releaseSources();
+                }
+            });
+        } catch (IOException | RuntimeException e) {
+            if (released[0]) {
+                refresh(); // the sources were closed for a replacement that did not happen
+            }
+            throw e;
+        }
+        installedPack = InventoryIconPack.readInstalled(target);
+        recommendedUpdate = null;
+        refresh();
+    }
+
+    /** Closes every pack so that a file one of them has open can be replaced; {@link #refresh()} opens them again. */
+    private void releaseSources() {
+        synchronized (this) {
+            generation++;
+            library = null;
+        }
+        closeSources();
+    }
+
+    private void checkForUpdate() {
+        DiscordSyncConfig cfg = config.get();
+        Path target = InventoryIconPack.locate(platform.dataDirectory());
+        InventoryIconPack.Installed installed = InventoryIconPack.readInstalled(target);
+        installedPack = installed;
+        String listUrl = cfg.get(Options.ASSETS_ICON_PACK_LIST_URL).trim();
+        if (!cfg.get(Options.ASSETS_CHECK_ICON_UPDATES) || listUrl.isEmpty() || installed == null || !isManaged(cfg)) {
+            recommendedUpdate = null;
+            return;
+        }
+        IconPackManifest.Offer offer;
+        try {
+            offer = IconPackManifest.pick(IconPackManifest.fetch(http, listUrl), installed.id, platform.minecraftVersion());
+        } catch (IOException | RuntimeException e) {
+            logger.debug("Could not check for a newer inventory icon pack: " + e.getMessage());
+            return;
+        }
+        if (offer == null || offer.revision <= installed.revision) {
+            recommendedUpdate = null;
+            return;
+        }
+        IconPackUpdate update = new IconPackUpdate(offer.name, installed.revision, offer.revision, offer.notes);
+        IconPackUpdate before = recommendedUpdate;
+        recommendedUpdate = update;
+        if (before == null || before.latestRevision() != update.latestRevision()) {
+            logger.info(update.summary() + " Run /discord update-icons to install it, or click the button in "
+                + "/discord config assets.");
+        }
+    }
+
+    private synchronized void scheduleUpdateChecks() {
+        if (updateChecksScheduled || worker.isShutdown()) {
+            return;
+        }
+        updateChecksScheduled = true;
+        worker.scheduleWithFixedDelay(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    checkForUpdate();
+                } catch (RuntimeException e) {
+                    logger.debug("The inventory icon update check failed: " + e); // must not end the schedule
+                }
+            }
+        }, 30, UPDATE_CHECK_SECONDS, TimeUnit.SECONDS);
     }
 
     /** (Re)builds the library in the background. A refresh that is still running is superseded. */
@@ -139,6 +326,7 @@ public final class AssetManager {
             }
         }
         Path inventory = InventoryIconPack.locate(dir);
+        installedPack = InventoryIconPack.readInstalled(inventory);
         if (Files.isRegularFile(inventory)) {
             try {
                 ZipAssetSource zip = new ZipAssetSource(inventory);
@@ -191,6 +379,7 @@ public final class AssetManager {
             status = "unavailable (" + failure + ")";
         } else {
             logger.info("Item pictures are ready.");
+            scheduleUpdateChecks();
             status = "ready (" + opened.size() + " resource pack" + (opened.size() == 1 ? "" : "s")
                 + (mods.isPresent() ? " + mod textures" : "") + ")";
         }
@@ -217,9 +406,16 @@ public final class AssetManager {
             generation++;
             library = null;
             worker.shutdownNow();
-            if (inventoryDownload != null) {
-                inventoryDownload.cancel(false);
+            if (iconUpdate != null) {
+                iconUpdate.cancel(false);
             }
+        }
+        try {
+            // A build that is already running closes what it opened once it notices it was superseded; wait for it
+            // (not holding the lock it needs) so that the files are released when this returns.
+            worker.awaitTermination(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
         closeSources();
     }

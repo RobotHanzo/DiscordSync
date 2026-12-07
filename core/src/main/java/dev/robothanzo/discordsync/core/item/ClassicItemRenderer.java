@@ -80,12 +80,11 @@ public final class ClassicItemRenderer implements ItemRenderer {
         int pixels = (item.count() > 1 ? ICON + 2 : ICON) * scale;
         Canvas canvas = new Canvas(pixels, pixels);
         int side = ICON * scale;
-        if (!paintBase(canvas, spec, textures, side)) {
-            Optional<Texture> fallback = composeFace(spec.fallback(), textures);
-            if (!fallback.isPresent()) {
-                return null;
-            }
-            drawSprite(canvas, fallback.get(), side);
+        boolean drawn = spec.fallbackFirst()
+            ? paintFallback(canvas, spec, textures, side) || paintBase(canvas, spec, textures, side)
+            : paintBase(canvas, spec, textures, side) || paintFallback(canvas, spec, textures, side);
+        if (!drawn) {
+            return null;
         }
         if (item.glint()) {
             addGlint(canvas, textures, side);
@@ -97,6 +96,16 @@ public final class ClassicItemRenderer implements ItemRenderer {
             drawCount(canvas, font, item.count(), scale);
         }
         return canvas;
+    }
+
+    /** The captured inventory sprite of an item, when there is one. */
+    private static boolean paintFallback(Canvas canvas, IconSpec spec, TextureLibrary textures, int side) {
+        Optional<Texture> fallback = composeFace(spec.fallback(), textures);
+        if (!fallback.isPresent()) {
+            return false;
+        }
+        drawSprite(canvas, fallback.get(), side);
+        return true;
     }
 
     private static boolean paintBase(Canvas canvas, IconSpec spec, TextureLibrary textures, int side) {

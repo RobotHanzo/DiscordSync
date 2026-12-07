@@ -37,7 +37,7 @@ public final class DiscordCommand {
         STATUS("status", true, "", "Show the Discord connection and mod status"),
         RELOAD("reload", true, "", "Reload the config and restart the Discord connection"),
         CONFIG("config", true, "[section]", "Open the interactive settings menu"),
-        DOWNLOAD_ICONS("download-icons", true, "", "Download the captured inventory icon pack onto the server");
+        UPDATE_ICONS("update-icons", true, "", "Install the captured inventory icon pack, or update it to the newest");
 
         final String name;
         final boolean admin;
@@ -59,6 +59,9 @@ public final class DiscordCommand {
             if (s.equals("?")) {
                 return HELP;
             }
+            if (s.equals("download-icons")) { // the command's name before packs could be updated
+                return UPDATE_ICONS;
+            }
             for (Sub sub : values()) {
                 if (sub.name.equals(s)) {
                     return sub;
@@ -73,7 +76,7 @@ public final class DiscordCommand {
 
     public DiscordCommand(DiscordSyncCore core) {
         this.core = core;
-        this.configMenu = new ConfigMenu(core.configManager());
+        this.configMenu = new ConfigMenu(core.configManager(), core.assets());
     }
 
     // ------------------------------------------------------------------ dispatch
@@ -122,8 +125,8 @@ public final class DiscordCommand {
             case CONFIG:
                 configMenu.handle(source, rest);
                 break;
-            case DOWNLOAD_ICONS:
-                downloadIcons(source, rest);
+            case UPDATE_ICONS:
+                updateIcons(source, rest);
                 break;
             default:
                 help(source);
@@ -302,6 +305,9 @@ public final class DiscordCommand {
         source.sendMessage(kv("Images as maps", core.images().isAvailable() ? "on" : "off or not supported here"));
         source.sendMessage(kv("Item pictures", core.platform().itemSupport().isPresent()
             ? core.assets().status() : "not supported here"));
+        if (core.assets().library().isPresent()) {
+            source.sendMessage(kv("Inventory icons", core.assets().inventoryIconStatus()));
+        }
         source.sendMessage(kv("Server", core.monitor().state() + ", up "
             + TextUtil.formatDuration(TimeUnit.MILLISECONDS.toSeconds(core.monitor().uptimeMillis()))));
         source.sendMessage(kv("Config file", core.configManager().file().toString()));
@@ -325,9 +331,9 @@ public final class DiscordCommand {
         outcome.discord().thenAccept(message -> source.sendMessage(info(message)));
     }
 
-    private void downloadIcons(CommandSource source, String[] args) {
+    private void updateIcons(CommandSource source, String[] args) {
         if (args.length != 0) {
-            source.sendMessage(error("Usage: /discord download-icons"));
+            source.sendMessage(error("Usage: /discord update-icons"));
             return;
         }
         if (!core.platform().itemSupport().isPresent()) {
@@ -335,16 +341,16 @@ public final class DiscordCommand {
             return;
         }
         source.sendMessage(info("Checking the inventory icon pack..."));
-        core.assets().downloadInventoryIcons().whenComplete((installed, failure) -> {
+        core.assets().updateInventoryIcons().whenComplete((message, failure) -> {
             if (failure instanceof CancellationException) {
                 return;
             }
             if (failure != null) {
-                source.sendMessage(error("Inventory icon download failed. " + failure.getMessage()));
+                Throwable cause = failure instanceof java.util.concurrent.CompletionException && failure.getCause() != null
+                    ? failure.getCause() : failure;
+                source.sendMessage(error("Inventory icon update failed. " + cause.getMessage()));
                 return;
             }
-            String message = installed ? "Inventory icons installed in assets/inventory-icons.zip."
-                : "An inventory icon pack is already installed.";
             source.sendMessage(McText.of(message + " Check /discord status for item picture readiness.")
                 .color(McColor.GREEN));
         });
