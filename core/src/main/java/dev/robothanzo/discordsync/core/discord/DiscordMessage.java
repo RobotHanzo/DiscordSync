@@ -75,6 +75,8 @@ public final class DiscordMessage {
     private final String content;
     private final List<Attachment> attachments;
     private final String replyToName;
+    private final boolean forwarded;
+    private final List<String> extras;
 
     /**
      * @param authorName  the author's server nickname / display name
@@ -84,6 +86,20 @@ public final class DiscordMessage {
     public DiscordMessage(String channelId, String authorId, String authorName, String authorUsername, boolean bot,
                           boolean webhook, boolean self, String content, List<Attachment> attachments,
                           String replyToName) {
+        this(channelId, authorId, authorName, authorUsername, bot, webhook, self, content, attachments, replyToName,
+            false, Collections.<String>emptyList());
+    }
+
+    /**
+     * @param forwarded whether {@code content}, {@code attachments} and {@code extras} come from a forwarded message
+     *                  (Discord sends those as an empty message carrying a snapshot of the original)
+     * @param extras    short descriptions of content that is not text, such as a sticker, a poll or an embed
+     */
+    public DiscordMessage(String channelId, String authorId, String authorName, String authorUsername, boolean bot,
+                          boolean webhook, boolean self, String content, List<Attachment> attachments,
+                          String replyToName, boolean forwarded, List<String> extras) {
+        this.forwarded = forwarded;
+        this.extras = Collections.unmodifiableList(new ArrayList<String>(extras));
         this.channelId = channelId;
         this.authorId = authorId;
         this.authorName = authorName;
@@ -138,5 +154,15 @@ public final class DiscordMessage {
     /** Who this message replies to, or {@code null}. */
     public String replyToName() {
         return replyToName;
+    }
+
+    /** This is a forwarded message; its content is the original's. */
+    public boolean isForwarded() {
+        return forwarded;
+    }
+
+    /** Short descriptions of non-text content (stickers, polls, embeds), in the order they should be shown. */
+    public List<String> extras() {
+        return extras;
     }
 }

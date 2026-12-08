@@ -13,7 +13,6 @@ import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.Role;
-import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.entities.UserSnowflake;
 import net.dv8tion.jda.api.entities.Webhook;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
@@ -457,33 +456,9 @@ public final class JdaDiscordGateway implements DiscordGateway {
                 return;
             }
             Message message = event.getMessage();
-            User author = message.getAuthor();
-            Member member = message.getMember();
-
-            List<DiscordMessage.Attachment> attachments = new ArrayList<DiscordMessage.Attachment>();
-            for (Message.Attachment attachment : message.getAttachments()) {
-                attachments.add(new DiscordMessage.Attachment(attachment.getFileName(), attachment.getUrl(),
-                    attachment.getContentType(), attachment.getSize()));
-            }
-            String replyTo = null;
-            Message referenced = message.getReferencedMessage();
-            if (referenced != null) {
-                Member refMember = referenced.getMember();
-                replyTo = refMember != null ? refMember.getEffectiveName() : referenced.getAuthor().getEffectiveName();
-            }
             JDA current = jda;
-            boolean self = current != null && author.getIdLong() == current.getSelfUser().getIdLong();
-            listener.onMessage(new DiscordMessage(
-                message.getChannelId(),
-                author.getId(),
-                member != null ? member.getEffectiveName() : author.getEffectiveName(),
-                author.getName(),
-                author.isBot(),
-                message.isWebhookMessage(),
-                self,
-                message.getContentDisplay(),
-                attachments,
-                replyTo));
+            boolean self = current != null && message.getAuthor().getIdLong() == current.getSelfUser().getIdLong();
+            listener.onMessage(DiscordMessageReader.read(message, self));
         }
 
         @Override

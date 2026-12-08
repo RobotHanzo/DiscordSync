@@ -30,7 +30,7 @@ Minecraft version / mod loader is a thin adapter. **Forge 1.7.10 is the first su
 
 | | |
 |---|---|
-| **Two-way chat** | Minecraft ⇄ Discord, with attachments (clickable), replies, and `@PlayerName` → real Discord mention for linked players. Nobody can ever ping `@everyone`, `@here` or roles through the bridge. |
+| **Two-way chat** | Minecraft ⇄ Discord, with attachments (clickable), replies, forwarded messages, stickers, polls and embeds, and `@PlayerName` → real Discord mention for linked players. Nobody can ever ping `@everyone`, `@here` or roles through the bridge. |
 | **Share your item** | Type `[item]` in chat: in game it becomes the item you hold (hover it for the game's own tooltip); in Discord it becomes `[Diamond Sword]` with a **picture of the item and of its tooltip**, drawn the way Minecraft draws them. Modded items work too and name the mod they come from. |
 | **Discord images on maps** | Pictures posted in Discord get a clickable **[Map]** next to them; one click shows the picture on a map in your hand, on your screen only, and your real item comes back when you change slot or click. |
 | **Webhook mode** | Minecraft chat appears in Discord under the player's own name with their **head as the avatar**. Falls back to normal bot messages automatically if the webhook is unavailable. |

@@ -21,6 +21,7 @@ import dev.robothanzo.discordsync.core.text.Templates;
 import dev.robothanzo.discordsync.core.text.TextUtil;
 import dev.robothanzo.discordsync.core.util.AvatarUrls;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -43,6 +44,8 @@ public final class ChatBridge {
     /** Minecraft names are 3-16 word characters. */
     private static final Pattern MENTION = Pattern.compile("(?<![\\w<])@(\\w{3,16})");
     private static final int MAX_MENTIONS = 5;
+    /** A sticker, poll or embed is shown as one short grey note after the message, never a wall of text. */
+    private static final int EXTRA_MAX_LENGTH = 200;
     private static final long WARN_INTERVAL_MILLIS = 60_000;
 
     private final Platform platform;
@@ -252,11 +255,20 @@ public final class ChatBridge {
         }
         int max = cfg.get(Options.MAX_LENGTH);
         String content = TextUtil.toChatLine(message.content(), max);
-        if (cfg.get(Options.SHOW_REPLIES) && message.replyToName() != null) {
-            content = "(↪ " + TextUtil.toChatLine(message.replyToName(), 32) + ") " + content;
+        List<String> extras = new ArrayList<String>();
+        for (String extra : message.extras()) {
+            String line = TextUtil.toChatLine(extra, EXTRA_MAX_LENGTH);
+            if (!line.isEmpty()) {
+                extras.add(line);
+            }
         }
-        if (content.trim().isEmpty() && message.attachments().isEmpty()) {
+        if (content.isEmpty() && extras.isEmpty() && message.attachments().isEmpty()) {
             return;
+        }
+        if (message.isForwarded()) {
+            content = content.isEmpty() ? "(Forwarded)" : "(Forwarded) " + content;
+        } else if (cfg.get(Options.SHOW_REPLIES) && message.replyToName() != null) {
+            content = "(↪ " + TextUtil.toChatLine(message.replyToName(), 32) + ") " + content;
         }
 
         Map<String, String> values = new HashMap<String, String>();
@@ -267,6 +279,11 @@ public final class ChatBridge {
         values.put("minecraft-name", linked.isPresent() ? linked.get().name() : "");
 
         McText text = Templates.render(cfg.get(Options.DISCORD_FORMAT), values);
+        boolean first = content.isEmpty();
+        for (String extra : extras) {
+            text.append(McText.of(first ? extra : " " + extra).color(McColor.GRAY).italic());
+            first = false;
+        }
         if (cfg.get(Options.SHOW_ATTACHMENTS)) {
             for (DiscordMessage.Attachment attachment : message.attachments()) {
                 if (!attachment.url().startsWith("https://")) {

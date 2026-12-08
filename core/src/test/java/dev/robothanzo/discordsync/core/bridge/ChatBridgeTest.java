@@ -471,6 +471,79 @@ class ChatBridgeTest {
         assertThat(platform.broadcasts).isEmpty();
     }
 
+    private DiscordMessage special(String content, boolean forwarded, List<DiscordMessage.Attachment> attachments,
+                                   String... extras) {
+        return new DiscordMessage(CHANNEL, "1", "Alex", "alex", false, false, false, content, attachments, null,
+            forwarded, java.util.Arrays.asList(extras));
+    }
+
+    @Test
+    void aForwardedMessageShowsItsTextAndSaysItWasForwarded() {
+        bridge.onDiscordMessage(special("look at this", true, Collections.<DiscordMessage.Attachment>emptyList()));
+
+        assertThat(platform.broadcastTexts().get(0)).isEqualTo("[Discord] Alex: (Forwarded) look at this");
+    }
+
+    @Test
+    void aForwardedAttachmentAloneIsStillRelayed() {
+        bridge.onDiscordMessage(special("", true, Collections.singletonList(
+            new DiscordMessage.Attachment("cat.png", "https://cdn.discordapp.com/a/cat.png"))));
+
+        assertThat(platform.broadcastTexts().get(0)).isEqualTo("[Discord] Alex: (Forwarded) [cat.png]");
+    }
+
+    @Test
+    void aForwardWithNothingToShowIsDropped() {
+        bridge.onDiscordMessage(special("  ", true, Collections.<DiscordMessage.Attachment>emptyList()));
+
+        assertThat(platform.broadcasts).isEmpty();
+    }
+
+    @Test
+    void forwardsAreLabelledEvenWhenReplyLabelsAreOff() {
+        config.set(Options.SHOW_REPLIES, false);
+
+        bridge.onDiscordMessage(special("hello", true, Collections.<DiscordMessage.Attachment>emptyList()));
+
+        assertThat(platform.broadcastTexts().get(0)).isEqualTo("[Discord] Alex: (Forwarded) hello");
+    }
+
+    @Test
+    void stickersPollsAndEmbedsAreShownAsGreyNotes() {
+        bridge.onDiscordMessage(special("", false, Collections.<DiscordMessage.Attachment>emptyList(),
+            "[Sticker: Wave]", "[Poll] Pizza? (Yes / No)"));
+
+        McText broadcast = platform.broadcasts.get(0);
+        assertThat(broadcast.toPlain()).isEqualTo("[Discord] Alex: [Sticker: Wave] [Poll] Pizza? (Yes / No)");
+        McText note = broadcast.children().get(broadcast.children().size() - 2);
+        assertThat(note.text()).isEqualTo("[Sticker: Wave]");
+        assertThat(note.color()).isEqualTo(McColor.GRAY);
+        assertThat(note.isItalic()).isTrue();
+    }
+
+    @Test
+    void notesFollowTheMessageText() {
+        bridge.onDiscordMessage(special("vote!", false, Collections.<DiscordMessage.Attachment>emptyList(),
+            "[Poll] Pizza? (Yes / No)"));
+
+        assertThat(platform.broadcastTexts().get(0)).isEqualTo("[Discord] Alex: vote! [Poll] Pizza? (Yes / No)");
+    }
+
+    @Test
+    void anExtraNoteCannotInjectFormattingOrFloodChat() {
+        StringBuilder note = new StringBuilder("[Embed] §cred ");
+        for (int i = 0; i < 100; i++) {
+            note.append("word ");
+        }
+
+        bridge.onDiscordMessage(special("hi", false, Collections.<DiscordMessage.Attachment>emptyList(),
+            note.toString()));
+
+        String shown = platform.broadcastTexts().get(0);
+        assertThat(shown).doesNotContain("§").endsWith("…");
+        assertThat(shown.length()).isLessThanOrEqualTo("[Discord] Alex: hi ".length() + 200);
+    }
+
     @Test
     void repliesShowWhoTheyAnswer() {
         DiscordMessage reply = new DiscordMessage(CHANNEL, "1", "Alex", "alex", false, false, false, "agreed",
