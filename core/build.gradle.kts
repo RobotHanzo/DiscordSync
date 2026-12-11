@@ -32,7 +32,7 @@ dependencies {
     implementation("org.yaml:snakeyaml:2.4")
 
     // --- tests (Java 8 compatible versions so the suite can also run on a real JDK 8) ---
-    testImplementation(platform("org.junit:junit-bom:5.11.4"))
+    testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("org.mockito:mockito-core:4.11.0")
