@@ -4,11 +4,11 @@
       "id": "gtnh-2.9.2",
       "name": "GT New Horizons 2.9.2",
       "minecraft": "1.7.10",
-      "revision": 2,
-      "url": "https://github.com/RobotHanzo/DiscordSync/releases/download/gtnh-icons-2.9.2-r2/inventory-icons.zip",
-      "sha256": "758c5719d6c31d7b52867176b25984d5f38fcd9b5c4c4d8ee7cda97047ba2ca9",
-      "size": 73450062,
-      "notes": "Adds the icons of GregTech's machines, hatches, cables and pipes."
+      "revision": 3,
+      "url": "https://github.com/RobotHanzo/DiscordSync/releases/download/gtnh-icons-2.9.2-r3/inventory-icons.zip",
+      "sha256": "445ce1ef29b76e98c8fb456e48a2509b2da7714b80fb0420584ff19ddfe9c60c",
+      "size": 73514228,
+      "notes": "Adds the pictures of the Enhanced LootBags groups, which the modpack hands to its clients through TX Loader."
     }
   ]
 }
