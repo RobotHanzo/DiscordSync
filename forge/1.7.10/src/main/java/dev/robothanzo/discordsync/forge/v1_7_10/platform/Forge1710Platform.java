@@ -7,6 +7,8 @@ import dev.robothanzo.discordsync.forge.v1_7_10.map.Forge1710Maps;
 import dev.robothanzo.discordsync.forge.v1_7_10.map.MapViews;
 import dev.robothanzo.discordsync.core.assets.AssetSource;
 import dev.robothanzo.discordsync.core.assets.ClassLoaderAssetSource;
+import dev.robothanzo.discordsync.core.assets.DirectoryAssetSource;
+import dev.robothanzo.discordsync.core.assets.LayeredAssetSource;
 import dev.robothanzo.discordsync.core.platform.CrashReportSummary;
 import dev.robothanzo.discordsync.core.platform.CrashReports;
 import dev.robothanzo.discordsync.core.platform.ItemSupport;
@@ -157,11 +159,17 @@ public final class Forge1710Platform implements Platform {
 
     /**
      * Forge puts every installed mod on one class loader, and a mod's textures sit next to its classes in its jar, so
-     * asking that loader finds the icons of every modded item.
+     * asking that loader finds the icons of every modded item. Modpacks also hand textures to clients through TX
+     * Loader's folders ({@code config/txloader/forceload} and {@code config/txloader/load}, one folder per resource
+     * domain); those override the mods' own files, so a server that has the folders draws what its players see.
      */
     @Override
     public Optional<AssetSource> modAssets() {
-        return Optional.<AssetSource>of(new ClassLoaderAssetSource(Forge1710Platform.class.getClassLoader()));
+        List<AssetSource> layers = new ArrayList<AssetSource>();
+        layers.add(new DirectoryAssetSource(Paths.get("config", "txloader", "forceload")));
+        layers.add(new DirectoryAssetSource(Paths.get("config", "txloader", "load")));
+        layers.add(new ClassLoaderAssetSource(Forge1710Platform.class.getClassLoader()));
+        return Optional.<AssetSource>of(new LayeredAssetSource(layers));
     }
 
     public Forge1710Items items() {

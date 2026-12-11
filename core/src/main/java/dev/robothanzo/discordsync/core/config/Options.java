@@ -219,7 +219,7 @@ public final class Options {
         "https://raw.githubusercontent.com/RobotHanzo/DiscordSync/main/packs/inventory-icons.json";
     /** The pack DiscordSync installs when the pack list cannot be reached. */
     public static final String BUILT_IN_ICON_PACK_URL =
-        "https://github.com/RobotHanzo/DiscordSync/releases/download/gtnh-icons-2.9.2-r2/inventory-icons.zip";
+        "https://github.com/RobotHanzo/DiscordSync/releases/download/gtnh-icons-2.9.2-r3/inventory-icons.zip";
     /** What this option was set to by default before packs could be updated: still means "let DiscordSync manage it". */
     public static final String LEGACY_ICON_PACK_URL =
         "https://github.com/RobotHanzo/DiscordSync/releases/download/gtnh-icons-2.9.2/inventory-icons.zip";

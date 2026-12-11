@@ -113,12 +113,17 @@ public final class ItemIcons {
             return icon;
         }
         IconSpec withSprite = icon.withFallback(InventoryIconPaths.fallback(registry, stack));
-        // What the names of a machine block lead to is a stand-in; the client's own picture is the right one.
-        return GregTechBlockIcons.isMachine(Block.getBlockFromItem(item)) ? withSprite.preferringFallback() : withSprite;
+        // What the names of a machine block lead to is a stand-in; the client's own picture is the right one. So is
+        // it for a lootbag, whose group pictures a modpack hands to its clients and a server may not have.
+        return GregTechBlockIcons.isMachine(Block.getBlockFromItem(item)) || LootBagIcons.is(registry)
+            ? withSprite.preferringFallback() : withSprite;
     }
 
     private static IconSpec resolve(ItemStack stack, Item item, String registry, boolean modIcons) {
         int meta = stack.getItemDamage();
+        if (LootBagIcons.is(registry)) {
+            return LootBagIcons.resolve(meta);
+        }
         Block block = Block.getBlockFromItem(item);
         if (modIcons && registry.startsWith("StevesCarts:")) {
             IconSpec cart = StevesCartsIcons.resolve(registry, stack, textures(item.getClass(), registry));

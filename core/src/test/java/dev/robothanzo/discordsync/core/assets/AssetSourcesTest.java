@@ -81,6 +81,36 @@ class AssetSourcesTest {
     }
 
     @Test
+    void aFolderOfDomainsServesItsFilesLikeTheAssetsFolderOfAPack() throws IOException {
+        Path items = Files.createDirectories(dir.resolve("load").resolve("mymod").resolve("textures").resolve("items"));
+        Files.write(items.resolve("gem.png"), "pixels".getBytes(StandardCharsets.UTF_8));
+        Files.write(dir.resolve("secret.txt"), "secret".getBytes(StandardCharsets.UTF_8));
+        DirectoryAssetSource source = new DirectoryAssetSource(dir.resolve("load"));
+
+        assertThat(text(source, "assets/mymod/textures/items/gem.png")).isEqualTo("pixels");
+        assertThat(source.read("assets/mymod/textures/items/nope.png")).isEmpty();
+        assertThat(source.read("assets/mymod/textures/items")).as("a folder is not a file").isEmpty();
+        assertThat(source.read("mymod/textures/items/gem.png")).as("only paths under assets/").isEmpty();
+        assertThat(source.read("assets/")).isEmpty();
+    }
+
+    @Test
+    void aFolderSourceNeverReadsOutsideItsFolder() throws IOException {
+        Files.createDirectories(dir.resolve("load"));
+        Files.write(dir.resolve("secret.txt"), "secret".getBytes(StandardCharsets.UTF_8));
+        DirectoryAssetSource source = new DirectoryAssetSource(dir.resolve("load"));
+
+        assertThat(source.read("assets/../secret.txt")).isEmpty();
+        assertThat(source.read("assets/../../" + dir.getFileName() + "/secret.txt")).isEmpty();
+        assertThat(source.read("assets/" + dir.resolve("secret.txt").toAbsolutePath())).isEmpty();
+    }
+
+    @Test
+    void aMissingFolderHasNoFiles() {
+        assertThat(new DirectoryAssetSource(dir.resolve("nope")).read("assets/mymod/a.png")).isEmpty();
+    }
+
+    @Test
     void theClassLoaderSourceFindsAModsResourcesOnTheClassPath() throws Exception {
         Path jar = zip("mod.jar", "assets/examplemod/textures/items/gem.png", "pixels");
         try (URLClassLoader loader = new URLClassLoader(new URL[] {jar.toUri().toURL()}, null)) {

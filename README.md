@@ -169,7 +169,10 @@ A player holding something types `[item]` anywhere in a chat line (the token is 
 * **Modded items** are supported and name the mod they come from: the tooltip ends with the **name of the mod** that
   added the item, in blue italics like NEI, Waila and Jade show it (`items.show-mod-name`). Vanilla items have no such
   line.
-  * **Textures** come from the mod's own jar, found the way the game finds them. DiscordSync runs the mod's own
+  * **Textures** come from the mod's own jar, found the way the game finds them, and from TX Loader's folders when the
+    server has them (`config/txloader/load` and `config/txloader/forceload`, which modpacks use to hand textures to
+    their players' clients; they override the mods' own files, as they do in game). GT New Horizons' lootbags, for
+    one, get their picture per loot group that way. DiscordSync runs the mod's own
     icon code (its `registerIcons` and the methods the inventory renderer calls) on a rebuilt copy of its classes
     against a recording stand-in for the client's icon register, so every **sub-type** (damage value), every **side**
     of a block, every layer and tint of a multi-layer item is exactly what a client would draw. Where a mod keeps its
@@ -274,7 +277,7 @@ configuration stays active. Colors in in-game formats use `&` codes.
 Some modded items draw their inventory model with client-side rendering code. A captured icon pack contains
 the PNGs drawn by a client and is distributed separately from the DiscordSync jar. Use a pack made for your
 server's modpack and version. DiscordSync manages the
-[GTNH 2.9.2 inventory icon pack](https://github.com/RobotHanzo/DiscordSync/releases/tag/gtnh-icons-2.9.2-r2) on GitHub for Minecraft 1.7.10
+[GTNH 2.9.2 inventory icon pack](https://github.com/RobotHanzo/DiscordSync/releases/tag/gtnh-icons-2.9.2-r3) on GitHub for Minecraft 1.7.10
 (the list of packs and their newest revisions is [`packs/inventory-icons.json`](packs/inventory-icons.json)).
 
 **Installing:** open **Textures** in the settings menu (`/discord config assets`) and click **Install inventory
