@@ -47,7 +47,14 @@ public final class Forge1710Items implements ItemSupport {
      * @param modIcons whether to run the mods' own icon code to find their textures (see {@link IconReplay})
      */
     public Optional<ItemSnapshot> heldItem(EntityPlayerMP player, boolean modLines, boolean modIcons) {
-        ItemStack stack = player.getHeldItem();
+        return share(player, player.getHeldItem(), modLines, modIcons);
+    }
+
+    /**
+     * Describes any stack a player shares (the one in their hand, or one they link from a recipe viewer). Server
+     * thread only; empty for no item at all.
+     */
+    public Optional<ItemSnapshot> share(EntityPlayerMP player, ItemStack stack, boolean modLines, boolean modIcons) {
         if (stack == null || stack.getItem() == null || stack.stackSize <= 0) {
             return Optional.empty();
         }

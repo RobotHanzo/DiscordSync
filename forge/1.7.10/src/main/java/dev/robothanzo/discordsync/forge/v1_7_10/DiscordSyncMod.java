@@ -3,6 +3,7 @@ package dev.robothanzo.discordsync.forge.v1_7_10;
 import dev.robothanzo.discordsync.forge.v1_7_10.command.DiscordForgeCommand;
 import dev.robothanzo.discordsync.forge.v1_7_10.event.FmlEventHandler;
 import dev.robothanzo.discordsync.forge.v1_7_10.event.ForgeEventHandler;
+import dev.robothanzo.discordsync.forge.v1_7_10.integration.NeiChatLinks;
 import dev.robothanzo.discordsync.forge.v1_7_10.platform.Forge1710Platform;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
@@ -57,6 +58,8 @@ public class DiscordSyncMod {
     @Mod.EventHandler
     public void started(FMLServerStartedEvent event) {
         core.onServerStarted();
+        // After every mod has loaded: NEI registers its server handler during its own start-up.
+        NeiChatLinks.install(core, platform);
     }
 
     /** Fired for a graceful stop only. A stop without this event is a crash, which the core relies on. */

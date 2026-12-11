@@ -211,6 +211,14 @@ for installation.
 > from item names, damage values and the vanilla naming rules (see `ItemIcons` / `ItemTooltips`). Vanilla items are
 > covered; blocks the game draws with special renderers (chests, anvils) have a tooltip but no icon.
 
+### NEI links
+
+With NEI installed, **Ctrl+L** on an item or bookmark (*Send link to chat*) is shared with Discord the same way
+`[item]` is: the message carries the linked item's picture and tooltip, whatever the player holds. NEI sends that link
+as a packet of its own and builds the chat line on the server, so it never passes through chat; DiscordSync looks at
+the packet on its way to NEI and leaves it untouched, so the line in game is still NEI's. Links to a recipe or a
+bookmark group have no single item and stay in game. This follows `items.enabled` and `items.token`.
+
 ## Discord images on maps
 
 Pictures (PNG, JPEG, GIF or BMP attachments) posted in the chat channel appear in game as `[cat.png] [Map]`. Clicking
