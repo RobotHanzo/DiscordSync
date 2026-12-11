@@ -176,8 +176,7 @@ public final class ConfigMenu {
     private <T> McText row(ConfigOption<T> option, DiscordSyncConfig cfg) {
         T value = cfg.fileValue(option);
         String path = option.path();
-        McText key = McText.of(" " + option.key()).color(McColor.YELLOW).onHover(describe(option));
-        McText line = McText.empty().append(key).append(McText.of(": ").color(McColor.DARK_GRAY));
+        McText line = McText.empty().append(keyLabel(option)).append(McText.of(": ").color(McColor.DARK_GRAY));
 
         List<String> choices = option.codec().suggestions();
         if (!choices.isEmpty()) {
@@ -213,6 +212,24 @@ public final class ConfigMenu {
             }
         }
         return line;
+    }
+
+    /**
+     * The setting's name as shown on its row: the path below the section, with any parent keys in a dimmer color
+     * (e.g. {@code kick.}{@code message}), so settings that share a leaf name such as {@code enabled} or
+     * {@code message} can be told apart.
+     */
+    private McText keyLabel(ConfigOption<?> option) {
+        String path = option.path();
+        String section = option.section();
+        String relative = path.length() > section.length() ? path.substring(section.length() + 1) : path;
+        int split = relative.lastIndexOf('.') + 1;
+        String hover = describe(option);
+        McText label = McText.of(" ").color(McColor.YELLOW);
+        if (split > 0) {
+            label.append(McText.of(relative.substring(0, split)).color(McColor.GOLD).onHover(hover));
+        }
+        return label.append(McText.of(relative.substring(split)).color(McColor.YELLOW).onHover(hover));
     }
 
     private String describe(ConfigOption<?> option) {

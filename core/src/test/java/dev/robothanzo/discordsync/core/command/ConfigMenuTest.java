@@ -266,6 +266,38 @@ class ConfigMenuTest {
     }
 
     @Test
+    void nestedSettingsShowTheirParentKeySoSharedNamesCanBeTold() {
+        run("events 2");
+
+        // "enabled" and "message" exist once per event, so each row has to say which event it belongs to.
+        String text = console.receivedJoined();
+        assertThat(text).containsPattern("[a-z-]+\\.message:").containsPattern("[a-z-]+\\.enabled:");
+        assertThat(text).doesNotContainPattern("(^|\\s)(message|enabled):");
+        assertThat(text).contains("timeout.message:").contains("kick.enabled:");
+
+        // Top-level settings keep their bare name.
+        run("events");
+        assertThat(console.receivedJoined()).contains(" style:");
+    }
+
+    @Test
+    void everyEventRowNamesItsEvent() {
+        int rows = 0;
+        int pages = (Options.inSection("events").size() + 5) / 6;
+        for (int page = 1; page <= pages; page++) {
+            run("events " + page);
+            for (McText line : console.received) {
+                String plain = line.toPlain();
+                if (plain.contains("message:") || plain.contains("enabled:")) {
+                    rows++;
+                    assertThat(plain).as(plain).matches("(?s) ?[a-z-]+\\.(message|enabled):.*");
+                }
+            }
+        }
+        assertThat(rows).as("every per-event row was checked").isEqualTo(Options.inSection("events").size() - 1);
+    }
+
+    @Test
     void pageNumbersAreClamped() {
         run("events 999");
         assertThat(console.receivedJoined()).containsPattern("page \\d+/\\d+");
