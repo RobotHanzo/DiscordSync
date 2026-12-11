@@ -125,6 +125,15 @@ public final class Forge1710Platform implements Platform {
     }
 
     @Override
+    public List<PlatformPlayer> onlinePlayers() {
+        List<PlatformPlayer> online = new ArrayList<PlatformPlayer>();
+        for (EntityPlayerMP player : playersByUuid.values()) {
+            online.add(wrap(player));
+        }
+        return online;
+    }
+
+    @Override
     public CompletableFuture<List<String>> executeConsoleCommand(final String command) {
         final CompletableFuture<List<String>> result = new CompletableFuture<List<String>>();
         runOnServerThread(new Runnable() {

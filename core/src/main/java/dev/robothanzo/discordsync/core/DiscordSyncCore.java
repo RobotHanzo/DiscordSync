@@ -152,6 +152,7 @@ public final class DiscordSyncCore {
         });
         this.webhooks = new WebhookClient(http, logger);
         this.assets = new AssetManager(platform, configManager::get, http);
+        this.assets.whenInventoryIconUpdateFound(update -> recommendIconUpdateToAdmins());
         this.itemImages = new ItemImages(configManager::get, assets, logger);
         this.imageMaps = new ImageMaps(platform, configManager::get, http, clock);
         this.bridge = new ChatBridge(platform, configManager::get, gateway, webhooks, linkStore, imageMaps, itemImages);
@@ -555,6 +556,13 @@ public final class DiscordSyncCore {
                 }
             });
         });
+    }
+
+    /** The check just found a newer pack: tells the admins who are online (the others hear when they join). */
+    private void recommendIconUpdateToAdmins() {
+        for (PlatformPlayer player : platform.onlinePlayers()) {
+            recommendIconUpdate(player);
+        }
     }
 
     /** Tells an admin, once, that a newer inventory icon pack can be installed with one click. */

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 
 /** An {@link HttpTransport} that records POSTs, answers with a configurable status and serves canned GET bodies. */
 public final class FakeHttp implements HttpTransport {
@@ -33,6 +34,10 @@ public final class FakeHttp implements HttpTransport {
     public final Map<String, byte[]> resources = new ConcurrentHashMap<String, byte[]>();
     public volatile int status = 204;
     public volatile String responseBody = "";
+    /** Whether a download tells its progress against a size the server announced (false: it did not say). */
+    public volatile boolean announceDownloadSize = true;
+    /** When set, a download waits here before it starts, so that a test can look at an update in progress. */
+    public volatile CountDownLatch downloadGate;
 
     public FakeHttp serve(String url, byte[] body) {
         resources.put(url, body);
@@ -71,6 +76,17 @@ public final class FakeHttp implements HttpTransport {
     @Override
     public int download(String url, Path target, long maxBytes) throws IOException {
         gets.add(url);
+        CountDownLatch gate = downloadGate;
+        if (gate != null) {
+            try {
+                if (!gate.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                    throw new IOException("the test never opened the download gate");
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new java.io.InterruptedIOException("interrupted while waiting for the download gate");
+            }
+        }
         byte[] body = resources.get(url);
         if (body == null) {
             return 404;
@@ -80,6 +96,20 @@ public final class FakeHttp implements HttpTransport {
         }
         Files.write(target, body);
         return 200;
+    }
+
+    /** Like {@link #download(String, Path, long)}, and tells the progress in ten equal steps once it is written. */
+    @Override
+    public int download(String url, Path target, long maxBytes, DownloadProgress progress) throws IOException {
+        int status = download(url, target, maxBytes);
+        byte[] body = resources.get(url);
+        if (status == 200 && progress != null && body != null) {
+            long announced = announceDownloadSize ? body.length : -1;
+            for (int step = 1; step <= 10; step++) {
+                progress.onProgress(body.length * step / 10L, announced);
+            }
+        }
+        return status;
     }
 
     /** Waits (up to five seconds) until at least {@code count} requests arrived. */

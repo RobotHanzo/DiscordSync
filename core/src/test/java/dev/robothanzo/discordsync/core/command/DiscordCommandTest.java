@@ -2,19 +2,29 @@ package dev.robothanzo.discordsync.core.command;
 
 import dev.robothanzo.discordsync.core.DiscordSyncCore;
 import dev.robothanzo.discordsync.core.config.Options;
+import dev.robothanzo.discordsync.core.item.ItemSnapshot;
 import dev.robothanzo.discordsync.core.link.LinkedAccount;
+import dev.robothanzo.discordsync.core.platform.ItemSupport;
+import dev.robothanzo.discordsync.core.platform.PlatformPlayer;
 import dev.robothanzo.discordsync.core.testsupport.CoreFixture;
 import dev.robothanzo.discordsync.core.testsupport.FakeConsole;
 import dev.robothanzo.discordsync.core.testsupport.FakePlayer;
+import dev.robothanzo.discordsync.core.testsupport.MemoryAssets;
 import dev.robothanzo.discordsync.core.text.McText;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -140,6 +150,108 @@ class DiscordCommandTest {
     void theIssueTrackerUrlIsTheProjectsRepository() {
         assertThat(DiscordSyncCore.ISSUES_URL).isEqualTo("https://github.com/RobotHanzo/DiscordSync/issues");
         assertThat(DiscordSyncCore.ISSUES_URL).startsWith(DiscordSyncCore.HOMEPAGE_URL);
+    }
+
+    // ------------------------------------------------------------------ update-icons
+
+    /** Revision 1 of a pack is installed and the list says revision 2 exists, ready to download. */
+    private void anOlderIconPackIsInstalledAndANewerOneIsOnOffer() throws Exception {
+        fixture.platform.items = new ItemSupport() {
+            @Override
+            public Optional<ItemSnapshot> heldItem(PlatformPlayer who) {
+                return Optional.empty();
+            }
+        };
+        fixture.core.configManager().set(Options.ASSETS_DOWNLOAD, "false");
+        Path installed = Files.createDirectories(fixture.platform.dataDirectory().resolve("assets")).resolve("inventory-icons.zip");
+        Files.write(installed, iconPack(1));
+        byte[] newer = iconPack(2);
+        fixture.http.serve(Options.ICON_PACK_LIST_URL,
+            "{\"packs\":[{\"id\":\"example\",\"name\":\"Example pack\",\"minecraft\":\"1.0\",\"revision\":2,"
+                + "\"url\":\"https://example.com/pack.zip\",\"size\":" + newer.length + "}]}");
+        fixture.http.serve("https://example.com/pack.zip", newer);
+    }
+
+    private static byte[] iconPack(int revision) throws Exception {
+        java.util.Map<String, byte[]> files = new java.util.LinkedHashMap<String, byte[]>(
+            new MemoryAssets().texture("discordsync:inventory/example/0", 16, 16, 0xFF123456).files);
+        files.put("discordsync-pack.json", ("{\"id\":\"example\",\"name\":\"Example pack\",\"revision\":" + revision + "}")
+            .getBytes(StandardCharsets.UTF_8));
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            for (java.util.Map.Entry<String, byte[]> file : files.entrySet()) {
+                zip.putNextEntry(new ZipEntry(file.getKey()));
+                zip.write(file.getValue());
+                zip.closeEntry();
+            }
+        }
+        return bytes.toByteArray();
+    }
+
+    private static void awaitMessage(FakePlayer who, String text) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 5000;
+        while (!who.receivedJoined().contains(text) && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
+        assertThat(who.receivedJoined()).contains(text);
+    }
+
+    @Test
+    void updateIconsShowsTheAdminWhatIsHappeningStepByStep() throws Exception {
+        anOlderIconPackIsInstalledAndANewerOneIsOnOffer();
+
+        command.execute(op, args("update-icons"));
+        awaitMessage(op, "Inventory icons updated");
+
+        List<String> lines = op.receivedTexts();
+        assertThat(lines.get(0)).isEqualTo("Checking the inventory icon pack...");
+        assertThat(lines.get(1)).startsWith("Downloading Example pack, revision 2 (");
+        assertThat(lines).anyMatch(l -> l.startsWith("Downloading... 25% ("))
+            .anyMatch(l -> l.startsWith("Downloading... 50% ("))
+            .anyMatch(l -> l.startsWith("Downloading... 75% ("));
+        assertThat(lines.indexOf("Download finished, checking it...")).isGreaterThan(1);
+        assertThat(lines.indexOf("Installing it and reloading the item textures..."))
+            .isGreaterThan(lines.indexOf("Download finished, checking it..."));
+        assertThat(lines.get(lines.size() - 1)).startsWith("Inventory icons updated to Example pack, revision 2");
+    }
+
+    @Test
+    void anUpdateAPlayerStartedIsAlsoLeftInTheServerLog() throws Exception {
+        anOlderIconPackIsInstalledAndANewerOneIsOnOffer();
+
+        command.execute(op, args("update-icons"));
+        awaitMessage(op, "Inventory icons updated");
+
+        assertThat(fixture.platform.log.infos).contains("Admin is updating the inventory icon pack.")
+            .anyMatch(l -> l.startsWith("Inventory icons updated to Example pack, revision 2"));
+    }
+
+    @Test
+    void anUpdateTheConsoleStartedIsNotLoggedAgainBecauseTheConsoleSawIt() throws Exception {
+        anOlderIconPackIsInstalledAndANewerOneIsOnOffer();
+
+        command.execute(console, args("update-icons"));
+        long deadline = System.currentTimeMillis() + 5000;
+        while (!console.receivedJoined().contains("Inventory icons updated") && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
+
+        assertThat(console.receivedJoined()).contains("Downloading Example pack").contains("Inventory icons updated");
+        assertThat(fixture.platform.log.infos).noneMatch(l -> l.contains("is updating the inventory icon pack"))
+            .noneMatch(l -> l.startsWith("Inventory icons updated"));
+    }
+
+    @Test
+    void aFailedUpdateIsSaidToTheAdminAndLoggedAsAWarning() throws Exception {
+        anOlderIconPackIsInstalledAndANewerOneIsOnOffer();
+        fixture.http.resources.remove("https://example.com/pack.zip"); // the download answers 404
+
+        command.execute(op, args("update-icons"));
+        awaitMessage(op, "Inventory icon update failed");
+
+        assertThat(op.receivedJoined()).contains("HTTP 404");
+        assertThat(fixture.platform.log.warnings).anyMatch(l -> l.contains("Admin started failed")
+            && l.contains("HTTP 404"));
     }
 
     // ------------------------------------------------------------------ permissions

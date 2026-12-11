@@ -293,18 +293,24 @@ icons**, or run `/discord update-icons` in game or `discord update-icons` from t
 the ZIP to `config/DiscordSync/assets/inventory-icons.zip` and reloads the item textures. Check **Item pictures** in
 `/discord status`, then share the item again.
 
-**Updating:** a pack is released again when icons are added (revision 1, 2, ...). When the server starts and then once
-a day, DiscordSync reads the pack list and, if the installed pack has a newer revision, logs it, shows it in
-`/discord status` and the **Textures** menu, and tells each admin once when they join, with an **[Update now]**
-button. The button, the menu's **Update inventory icons** and `/discord update-icons` all do the same thing: download the newest
-revision, check its size and SHA-256 against the list, and swap it in only if the whole pack is valid. The pack it
-replaces is kept as `assets/inventory-icons.zip.previous`; to undo an update, stop the server and move that file back.
-`/discord update-icons` also says when the pack is already up to date. A pack installed before revisions existed
-counts as revision 1.
+**Updating:** a pack is released again when icons are added (revision 1, 2, ...). Shortly after the server starts and
+then once a day, DiscordSync reads the pack list and, if the installed pack has a newer revision, logs it, shows it in
+`/discord status` and the **Textures** menu, and tells the admins (operators of at least `general.admin-op-level`) with
+an **[Update now]** button: right away to those who are online, and to the others when they join. Each admin is told
+once per revision until the server restarts. Nothing is downloaded until someone clicks.
+
+The button, the menu's **Update inventory icons** and `/discord update-icons` all do the same thing: download the newest
+revision, check its size and SHA-256 against the list, and swap it in only if the whole pack is valid. The pack is about
+70 MB, so the command reports as it goes instead of staying silent: what it is downloading and how big it is, every
+quarter of the download, then that it is checking the pack and installing it, and finally the result. An admin who runs
+it while an update is already running follows that one instead of starting another. When a player starts an update the
+server log notes who did, and how it ended. The pack it replaces is kept as `assets/inventory-icons.zip.previous`; to
+undo an update, stop the server and move that file back. `/discord update-icons` also says when the pack is already up
+to date. A pack installed before revisions existed counts as revision 1.
 
 | Setting | What it does |
 |---|---|
-| `assets.check-icon-updates` | Look for a newer revision at start-up and daily (default on). Turn it off to never contact the pack list. |
+| `assets.check-icon-updates` | Look for a newer revision at start-up and daily, and tell the admins (default on). Turn it off to never contact the pack list. |
 | `assets.inventory-icons-list-url` | The pack list to read. Blank turns the check off, and `/discord update-icons` installs the pack this version shipped with. |
 | `assets.inventory-icons-url` | Leave blank to let DiscordSync manage the pack. Set it to a direct HTTPS URL to install your own pack instead. It is installed once and never replaced or checked for updates. |
 

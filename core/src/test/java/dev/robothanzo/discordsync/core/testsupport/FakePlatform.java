@@ -121,6 +121,11 @@ public final class FakePlatform implements Platform {
     }
 
     @Override
+    public List<PlatformPlayer> onlinePlayers() {
+        return new ArrayList<PlatformPlayer>(players.values());
+    }
+
+    @Override
     public CompletableFuture<List<String>> executeConsoleCommand(String command) {
         consoleCommands.add(command);
         return CompletableFuture.completedFuture(new ArrayList<String>(consoleOutput));

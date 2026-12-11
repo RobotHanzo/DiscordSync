@@ -446,6 +446,217 @@ class AssetManagerTest {
         assertThat(assets.inventoryIconStatus()).isEqualTo("Example pack, revision 2");
     }
 
+    // ------------------------------------------------------------------ progress and being told
+
+    private static final class Lines implements java.util.function.Consumer<String> {
+        final java.util.List<String> lines = new java.util.concurrent.CopyOnWriteArrayList<String>();
+
+        @Override
+        public void accept(String line) {
+            lines.add(line);
+        }
+
+        void await(String start) throws InterruptedException {
+            long deadline = System.currentTimeMillis() + 5000;
+            while (System.currentTimeMillis() < deadline) {
+                for (String line : lines) {
+                    if (line.startsWith(start)) {
+                        return;
+                    }
+                }
+                Thread.sleep(10);
+            }
+            throw new AssertionError("no line starting with \"" + start + "\" in " + lines);
+        }
+    }
+
+    private void aNewerRevisionIsOnOffer(byte[] newer) {
+        http.serve(Options.ICON_PACK_LIST_URL, list(2, sha256Quietly(newer), newer.length, ""));
+        http.serve(PACK_URL, newer);
+    }
+
+    private static String sha256Quietly(byte[] bytes) {
+        try {
+            return sha256(bytes);
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    @Test
+    void anUpdateTellsWhatItDownloadsHowFarItHasComeAndThatItIsInstalling() throws Exception {
+        offline();
+        installed(pack(META_R1, 0xFF111111));
+        aNewerRevisionIsOnOffer(pack(META_R2, 0xFF222222));
+        Lines told = new Lines();
+
+        String result = assets.updateInventoryIcons(told).get(5, TimeUnit.SECONDS);
+
+        assertThat(told.lines).hasSize(6);
+        assertThat(told.lines.get(0)).startsWith("Downloading Example pack, revision 2 (").endsWith(" MB)...");
+        assertThat(told.lines.get(1)).startsWith("Downloading... 25% (").contains(" of ");
+        assertThat(told.lines.get(2)).startsWith("Downloading... 50% (");
+        assertThat(told.lines.get(3)).startsWith("Downloading... 75% (");
+        assertThat(told.lines.get(4)).isEqualTo("Download finished, checking it...");
+        assertThat(told.lines.get(5)).isEqualTo("Installing it and reloading the item textures...");
+        assertThat(told.lines).as("the result is the future's, not a progress line").doesNotContain(result);
+    }
+
+    @Test
+    void aDownloadWhoseSizeTheServerDoesNotAnnounceUsesTheSizeOfTheList() throws Exception {
+        offline();
+        installed(pack(META_R1, 0xFF111111));
+        aNewerRevisionIsOnOffer(pack(META_R2, 0xFF222222));
+        http.announceDownloadSize = false;
+        Lines told = new Lines();
+
+        assets.updateInventoryIcons(told).get(5, TimeUnit.SECONDS);
+
+        assertThat(told.lines).filteredOn(l -> l.startsWith("Downloading... ")).hasSize(3);
+    }
+
+    @Test
+    void aDownloadOfAnUnknownSizeDoesNotFloodTheAdminWithLines() throws Exception {
+        offline();
+        http.serve(Options.BUILT_IN_ICON_PACK_URL, pack(null, 0xFF123456)); // no list, so no size to go by
+        http.announceDownloadSize = false;
+        Lines told = new Lines();
+
+        assets.updateInventoryIcons(told).get(5, TimeUnit.SECONDS);
+
+        assertThat(told.lines).containsExactly("Downloading the inventory icon pack...",
+            "Download finished, checking it...", "Installing it and reloading the item textures...");
+    }
+
+    @Test
+    void nothingIsToldWhenThereIsNothingToDownload() throws Exception {
+        offline();
+        byte[] current = pack(META_R2, 0xFF222222);
+        installed(current);
+        http.serve(Options.ICON_PACK_LIST_URL, list(2, sha256(current), current.length, ""));
+        Lines told = new Lines();
+
+        assets.updateInventoryIcons(told).get(5, TimeUnit.SECONDS);
+
+        assertThat(told.lines).isEmpty();
+    }
+
+    @Test
+    void anAdminWhoAsksWhileAnUpdateIsRunningFollowsItInsteadOfStartingAnother() throws Exception {
+        offline();
+        installed(pack(META_R1, 0xFF111111));
+        aNewerRevisionIsOnOffer(pack(META_R2, 0xFF222222));
+        java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+        Lines first = new Lines();
+        Lines second = new Lines();
+
+        java.util.concurrent.CompletableFuture<String> one;
+        try {
+            http.downloadGate = gate;
+            one = assets.updateInventoryIcons(first);
+            first.await("Downloading Example pack"); // the worker is now waiting for the gate
+            java.util.concurrent.CompletableFuture<String> two = assets.updateInventoryIcons(second);
+            assertThat(two).as("not started twice").isSameAs(one);
+            assertThat(second.lines).hasSize(1);
+            assertThat(second.lines.get(0))
+                .startsWith("An update is already running: Downloading Example pack, revision 2");
+        } finally {
+            gate.countDown();
+        }
+        one.get(5, TimeUnit.SECONDS);
+
+        assertThat(http.gets).filteredOn(PACK_URL::equals).hasSize(1);
+        assertThat(second.lines).as("it saw the rest as well").contains("Download finished, checking it...",
+            "Installing it and reloading the item textures...");
+        assertThat(first.lines).as("the first admin is not told about the second").doesNotContain(second.lines.get(0));
+    }
+
+    @Test
+    void aWatcherThatFailsDoesNotStopTheInstall() throws Exception {
+        offline();
+        installed(pack(META_R1, 0xFF111111));
+        byte[] newer = pack(META_R2, 0xFF222222);
+        aNewerRevisionIsOnOffer(newer);
+
+        String result = assets.updateInventoryIcons(line -> {
+            throw new IllegalStateException("the admin logged out");
+        }).get(5, TimeUnit.SECONDS);
+
+        assertThat(result).contains("updated to Example pack, revision 2");
+        assertThat(Files.readAllBytes(InventoryIconPack.locate(dir))).isEqualTo(newer);
+    }
+
+    @Test
+    void aFailedUpdateIsReportedAndTheNextOneStartsFresh() throws Exception {
+        offline();
+        byte[] old = pack(META_R1, 0xFF111111);
+        installed(old);
+        byte[] newer = pack(META_R2, 0xFF222222);
+        http.serve(Options.ICON_PACK_LIST_URL, list(2, sha256(old), newer.length, "")); // another file's checksum
+        http.serve(PACK_URL, newer);
+        Lines told = new Lines();
+
+        assertThatThrownBy(() -> assets.updateInventoryIcons(told).get(5, TimeUnit.SECONDS))
+            .hasCauseInstanceOf(IOException.class).hasMessageContaining("checksum");
+        assertThat(told.lines).contains("Download finished, checking it...")
+            .doesNotContain("Installing it and reloading the item textures...");
+        int heard = told.lines.size();
+
+        aNewerRevisionIsOnOffer(newer); // the list is right now
+        Lines later = new Lines();
+        assertThat(assets.updateInventoryIcons(later).get(5, TimeUnit.SECONDS)).contains("updated");
+
+        assertThat(later.lines).contains("Installing it and reloading the item textures...");
+        assertThat(told.lines).as("the failed update's watcher was let go").hasSize(heard);
+    }
+
+    @Test
+    void theListenerHearsOfANewRevisionOnceAndAgainForAnEvenNewerOne() throws Exception {
+        offline();
+        installed(pack(META_R1, 0xFF111111));
+        http.serve(Options.ICON_PACK_LIST_URL, list(2, "", -1, ""));
+        java.util.List<Integer> told = new java.util.concurrent.CopyOnWriteArrayList<Integer>();
+        assets.whenInventoryIconUpdateFound(update -> told.add(update.latestRevision()));
+
+        awaitUpdateCheck();
+        awaitUpdateCheck();
+        assertThat(told).containsExactly(2);
+
+        http.serve(Options.ICON_PACK_LIST_URL, list(3, "", -1, ""));
+        awaitUpdateCheck();
+        assertThat(told).containsExactly(2, 3);
+    }
+
+    @Test
+    void theListenerHearsNothingWhenThePackIsUpToDateOrTheCheckIsOff() throws Exception {
+        offline();
+        installed(pack(META_R2, 0xFF222222));
+        java.util.List<Integer> told = new java.util.concurrent.CopyOnWriteArrayList<Integer>();
+        assets.whenInventoryIconUpdateFound(update -> told.add(update.latestRevision()));
+        http.serve(Options.ICON_PACK_LIST_URL, list(2, "", -1, ""));
+        awaitUpdateCheck();
+
+        http.serve(Options.ICON_PACK_LIST_URL, list(3, "", -1, ""));
+        config.set(Options.ASSETS_CHECK_ICON_UPDATES, false);
+        awaitUpdateCheck();
+
+        assertThat(told).isEmpty();
+    }
+
+    @Test
+    void aListenerThatFailsDoesNotBreakTheCheck() throws Exception {
+        offline();
+        installed(pack(META_R1, 0xFF111111));
+        http.serve(Options.ICON_PACK_LIST_URL, list(2, "", -1, ""));
+        assets.whenInventoryIconUpdateFound(update -> {
+            throw new IllegalStateException("no players");
+        });
+
+        awaitUpdateCheck();
+
+        assertThat(assets.inventoryIconUpdate()).isPresent();
+    }
+
     @Test
     void theUpdateCheckDoesNothingWhenItIsTurnedOffOrThereIsNothingToUpdate() throws Exception {
         offline();

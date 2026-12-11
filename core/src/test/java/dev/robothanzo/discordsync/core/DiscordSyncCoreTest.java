@@ -286,9 +286,8 @@ class DiscordSyncCoreTest {
         assertThat(fixture.gateway.sentTexts()).containsExactly(":skull: Steve fell");
     }
 
-    @Test
-    void anAdminIsToldOnceThatANewerIconPackCanBeInstalled() throws Exception {
-        fixture = CoreFixture.create(dir).enableAndConnect();
+    /** Puts revision 1 of a pack in place, as an admin who installed it earlier would have. */
+    private void installIconPackRevisionOne() throws Exception {
         Path pack = Files.createDirectories(fixture.platform.dataDirectory().resolve("assets"))
             .resolve("inventory-icons.zip");
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -299,9 +298,20 @@ class DiscordSyncCoreTest {
             zip.closeEntry();
         }
         Files.write(pack, bytes.toByteArray());
+    }
+
+    /** The pack list says that this revision of the pack is the newest. */
+    private void iconPackListNowSays(int revision, String notes) {
         fixture.http.serve(Options.ICON_PACK_LIST_URL,
-            "{\"packs\":[{\"id\":\"example\",\"name\":\"Example pack\",\"minecraft\":\"1.0\",\"revision\":2,"
-                + "\"url\":\"https://example.com/pack.zip\",\"notes\":\"Adds machines.\"}]}");
+            "{\"packs\":[{\"id\":\"example\",\"name\":\"Example pack\",\"minecraft\":\"1.0\",\"revision\":"
+                + revision + ",\"url\":\"https://example.com/pack.zip\",\"notes\":\"" + notes + "\"}]}");
+    }
+
+    @Test
+    void anAdminIsToldOnceThatANewerIconPackCanBeInstalled() throws Exception {
+        fixture = CoreFixture.create(dir).enableAndConnect();
+        installIconPackRevisionOne();
+        iconPackListNowSays(2, "Adds machines.");
         fixture.core.assets().checkInventoryIconUpdate().get(5, TimeUnit.SECONDS);
         FakePlayer admin = fixture.platform.addPlayer("Admin").op(4);
         FakePlayer steve = fixture.platform.addPlayer("Steve");
@@ -315,6 +325,48 @@ class DiscordSyncCoreTest {
         assertThat(admin.receivedJoined()).contains("A newer inventory icon pack is available")
             .contains("Example pack, revision 2").contains("Adds machines.").contains("[Update now]");
         assertThat(admin.received).as("said once, however often they join").hasSize(1);
+    }
+
+    @Test
+    void anAdminWhoIsOnlineIsToldTheMomentANewerIconPackIsFound() throws Exception {
+        fixture = CoreFixture.create(dir).enableAndConnect();
+        installIconPackRevisionOne();
+        FakePlayer admin = fixture.platform.addPlayer("Admin").op(4);
+        FakePlayer helper = fixture.platform.addPlayer("Helper").op(2);
+        FakePlayer steve = fixture.platform.addPlayer("Steve");
+        fixture.core.onPlayerJoin(admin);
+        fixture.core.onPlayerJoin(helper);
+        fixture.core.onPlayerJoin(steve);
+        iconPackListNowSays(2, "Adds machines.");
+
+        fixture.core.assets().checkInventoryIconUpdate().get(5, TimeUnit.SECONDS);
+
+        assertThat(admin.receivedJoined()).contains("A newer inventory icon pack is available")
+            .contains("Example pack, revision 2").contains("[Update now]");
+        assertThat(helper.received).as("below the admin level").isEmpty();
+        assertThat(steve.received).isEmpty();
+
+        fixture.core.assets().checkInventoryIconUpdate().get(5, TimeUnit.SECONDS);
+        fixture.core.onPlayerQuit(admin, DisconnectInfo.quit());
+        fixture.core.onPlayerJoin(admin);
+        assertThat(admin.received).as("the join afterwards does not repeat it").hasSize(1);
+    }
+
+    @Test
+    void anAdminIsToldAgainWhenAStillNewerIconPackAppears() throws Exception {
+        fixture = CoreFixture.create(dir).enableAndConnect();
+        installIconPackRevisionOne();
+        FakePlayer admin = fixture.platform.addPlayer("Admin").op(4);
+        fixture.core.onPlayerJoin(admin);
+        iconPackListNowSays(2, "");
+        fixture.core.assets().checkInventoryIconUpdate().get(5, TimeUnit.SECONDS);
+
+        iconPackListNowSays(3, "");
+        fixture.core.assets().checkInventoryIconUpdate().get(5, TimeUnit.SECONDS);
+
+        assertThat(admin.received).hasSize(2);
+        assertThat(admin.receivedTexts().get(0)).contains("revision 2");
+        assertThat(admin.receivedTexts().get(1)).contains("revision 3");
     }
 
     // ------------------------------------------------------------------ whitelist

@@ -93,6 +93,11 @@ public final class JdkHttpTransport implements HttpTransport {
 
     @Override
     public int download(String url, Path target, long maxBytes) throws IOException {
+        return download(url, target, maxBytes, null);
+    }
+
+    @Override
+    public int download(String url, Path target, long maxBytes, DownloadProgress progress) throws IOException {
         HttpURLConnection connection = open(url);
         try {
             connection.setRequestMethod("GET");
@@ -105,6 +110,7 @@ public final class JdkHttpTransport implements HttpTransport {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
+            long announced = connection.getContentLengthLong();
             long total = 0;
             try (InputStream in = connection.getInputStream(); OutputStream out = Files.newOutputStream(target)) {
                 byte[] chunk = new byte[16 * 1024];
@@ -115,6 +121,9 @@ public final class JdkHttpTransport implements HttpTransport {
                         throw new IOException("the download is larger than the allowed " + maxBytes + " bytes");
                     }
                     out.write(chunk, 0, n);
+                    if (progress != null) {
+                        progress.onProgress(total, announced);
+                    }
                 }
             }
             return status;

@@ -44,6 +44,9 @@ public interface Platform {
 
     Optional<PlatformPlayer> findPlayer(String name);
 
+    /** Everyone who is online now, as a snapshot that stays valid when someone leaves. */
+    List<PlatformPlayer> onlinePlayers();
+
     /**
      * Executes a command as the console and completes with the lines it printed. The command must run on the
      * server thread; the returned future completes on any thread.

@@ -166,6 +166,34 @@ class JdkHttpTransportTest {
             .isInstanceOf(IOException.class);
     }
 
+    @Test
+    void downloadTellsHowFarItHasComeAgainstTheAnnouncedSize() throws Exception {
+        java.util.List<long[]> seen = new java.util.ArrayList<long[]>();
+
+        int status = transport.download(base + "/bytes", dir.resolve("progress.bin"), 100,
+            (downloaded, total) -> seen.add(new long[] {downloaded, total}));
+
+        assertThat(status).isEqualTo(200);
+        assertThat(seen).isNotEmpty();
+        long before = 0;
+        for (long[] step : seen) {
+            assertThat(step[0]).as("it only moves forward").isGreaterThan(before);
+            assertThat(step[1]).as("the size the server announced").isEqualTo(10);
+            before = step[0];
+        }
+        assertThat(before).as("it ends with everything").isEqualTo(10);
+    }
+
+    @Test
+    void downloadTellsNothingWhenThereIsNothingToDownload() throws Exception {
+        java.util.List<long[]> seen = new java.util.ArrayList<long[]>();
+
+        assertThat(transport.download(base + "/missing", dir.resolve("none.bin"), 100,
+            (downloaded, total) -> seen.add(new long[] {downloaded, total}))).isEqualTo(404);
+
+        assertThat(seen).isEmpty();
+    }
+
     // ------------------------------------------------------------------ safety
 
     @Test

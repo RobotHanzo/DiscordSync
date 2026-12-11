@@ -57,6 +57,33 @@ final class InventoryIconPack {
         }
     }
 
+    /** What an install tells whoever is waiting for it; every call is made on the thread that installs. */
+    interface Progress {
+        /** Nothing is told. */
+        Progress NONE = new Progress() {
+            @Override
+            public void downloading(long downloaded, long total) {
+            }
+
+            @Override
+            public void verifying() {
+            }
+
+            @Override
+            public void installing() {
+            }
+        };
+
+        /** @param total the size the server announced, or a negative number when it did not say */
+        void downloading(long downloaded, long total);
+
+        /** The whole pack arrived and is being checked. */
+        void verifying();
+
+        /** The pack is good and is being put in place. */
+        void installing();
+    }
+
     private InventoryIconPack() {
     }
 
@@ -100,17 +127,24 @@ final class InventoryIconPack {
      * @param size          the size the download must have, or a negative number to accept any
      * @param releaseTarget called just before an installed pack is replaced, so the caller can close what has it
      *                      open (a file in use cannot be replaced on Windows)
+     * @param progress      told how the download comes along and when it moves on to checking and installing
      */
-    static void fetch(Path target, String url, String sha256, long size, HttpTransport http, Runnable releaseTarget)
-        throws IOException {
+    static void fetch(Path target, String url, String sha256, long size, HttpTransport http, Runnable releaseTarget,
+                      final Progress progress) throws IOException {
         validateUrl(url);
         Files.createDirectories(target.getParent());
         Path partial = Files.createTempFile(target.getParent(), FILE_NAME + "-", ".part");
         try {
-            int status = http.download(url, partial, MAX_DOWNLOAD_BYTES);
+            int status = http.download(url, partial, MAX_DOWNLOAD_BYTES, new HttpTransport.DownloadProgress() {
+                @Override
+                public void onProgress(long downloaded, long total) {
+                    progress.downloading(downloaded, total);
+                }
+            });
             if (status != 200) {
                 throw new IOException("The download server returned HTTP " + status + ".");
             }
+            progress.verifying();
             if (size >= 0 && Files.size(partial) != size) {
                 throw new IOException("The downloaded pack is not the size the pack list gives; try again later.");
             }
@@ -122,6 +156,7 @@ final class InventoryIconPack {
             if (Thread.currentThread().isInterrupted()) {
                 throw new InterruptedIOException("The inventory icon download was interrupted.");
             }
+            progress.installing();
             replace(target, partial, releaseTarget);
         } finally {
             Files.deleteIfExists(partial);

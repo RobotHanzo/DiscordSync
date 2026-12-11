@@ -8,6 +8,7 @@ import dev.robothanzo.discordsync.core.link.LinkMessages;
 import dev.robothanzo.discordsync.core.link.LinkResult;
 import dev.robothanzo.discordsync.core.link.LinkedAccount;
 import dev.robothanzo.discordsync.core.platform.CommandSource;
+import dev.robothanzo.discordsync.core.platform.PlatformLogger;
 import dev.robothanzo.discordsync.core.platform.PlatformPlayer;
 import dev.robothanzo.discordsync.core.text.McColor;
 import dev.robothanzo.discordsync.core.text.McText;
@@ -341,15 +342,25 @@ public final class DiscordCommand {
             return;
         }
         source.sendMessage(info("Checking the inventory icon pack..."));
-        core.assets().updateInventoryIcons().whenComplete((message, failure) -> {
+        final PlatformLogger log = core.platform().logger();
+        if (!source.isConsole()) {
+            log.info(source.name() + " is updating the inventory icon pack.");
+        }
+        core.assets().updateInventoryIcons(line -> source.sendMessage(info(line))).whenComplete((message, failure) -> {
             if (failure instanceof CancellationException) {
                 return;
             }
             if (failure != null) {
                 Throwable cause = failure instanceof java.util.concurrent.CompletionException && failure.getCause() != null
                     ? failure.getCause() : failure;
+                if (!source.isConsole()) {
+                    log.warn("The inventory icon update that " + source.name() + " started failed: " + cause.getMessage());
+                }
                 source.sendMessage(error("Inventory icon update failed. " + cause.getMessage()));
                 return;
+            }
+            if (!source.isConsole()) {
+                log.info(message);
             }
             source.sendMessage(McText.of(message + " Check /discord status for item picture readiness.")
                 .color(McColor.GREEN));

@@ -232,7 +232,8 @@ public final class Options {
     public static final ConfigOption<Boolean> ASSETS_CHECK_ICON_UPDATES = opt("assets.check-icon-updates",
         Codecs.BOOLEAN, true,
         "Look for a newer inventory icon pack when the server starts and then once a day, and recommend it to admins\n"
-            + "(in the log, in /discord status and when an admin joins). Nothing is ever downloaded without a command.");
+            + "(in the log, in /discord status, to admins who are online at once and to the others when they join).\n"
+            + "Nothing is ever downloaded without a command.");
     public static final ConfigOption<String> ASSETS_ICON_PACK_LIST_URL = opt("assets.inventory-icons-list-url",
         Codecs.STRING, ICON_PACK_LIST_URL,
         "The list of inventory icon packs and their newest revisions that the update check reads (a small JSON file).\n"

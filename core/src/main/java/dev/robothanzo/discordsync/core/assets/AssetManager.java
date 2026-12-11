@@ -13,12 +13,14 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -45,6 +47,10 @@ public final class AssetManager {
     private final List<ZipAssetSource> open = new ArrayList<ZipAssetSource>();
     private int generation;
     private CompletableFuture<String> iconUpdate;
+    /** Who is following the update that is running, and the last thing they were told (both guarded by this). */
+    private final List<Consumer<String>> iconProgressListeners = new ArrayList<Consumer<String>>();
+    private String lastIconProgress = "";
+    private volatile Consumer<IconPackUpdate> iconUpdateFound;
     private boolean updateChecksScheduled;
     private volatile InventoryIconPack.Installed installedPack;
     private volatile IconPackUpdate recommendedUpdate;
@@ -73,31 +79,96 @@ public final class AssetManager {
     /** How often the pack list is read for a newer revision. */
     private static final long UPDATE_CHECK_SECONDS = TimeUnit.DAYS.toSeconds(1);
 
+    /** {@link #updateInventoryIcons(Consumer)} for a caller that does not follow the progress. */
+    public CompletableFuture<String> updateInventoryIcons() {
+        return updateInventoryIcons(null);
+    }
+
     /**
      * Installs the inventory icon pack, or brings the installed one up to date, and queues an asset refresh. The
      * result is a sentence for the admin: what was installed, or that nothing newer exists.
+     *
+     * <p>{@code progress} is given a short line for each step on the way (what is being downloaded, how far it has
+     * come, that it is being checked and installed), from the thread that does the work, and never after the result.
+     * An admin who asks while an update is already running follows that one: it is not started twice.
+     *
+     * @param progress where to tell the progress, or {@code null}
      */
-    public synchronized CompletableFuture<String> updateInventoryIcons() {
-        if (iconUpdate != null && !iconUpdate.isDone()) {
-            return iconUpdate;
-        }
-        final CompletableFuture<String> result = new CompletableFuture<String>();
-        iconUpdate = result;
-        if (worker.isShutdown()) {
-            result.completeExceptionally(new IOException("The item texture loader is stopped."));
-            return result;
-        }
-        worker.execute(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    result.complete(installOrUpdate());
-                } catch (IOException | RuntimeException e) {
-                    result.completeExceptionally(e);
+    public CompletableFuture<String> updateInventoryIcons(final Consumer<String> progress) {
+        final CompletableFuture<String> result;
+        final String running;
+        synchronized (this) {
+            if (iconUpdate != null && !iconUpdate.isDone()) {
+                if (progress != null) {
+                    iconProgressListeners.add(progress);
                 }
+                result = iconUpdate;
+                running = lastIconProgress;
+            } else {
+                result = new CompletableFuture<String>();
+                iconUpdate = result;
+                iconProgressListeners.clear();
+                lastIconProgress = "";
+                if (progress != null) {
+                    iconProgressListeners.add(progress);
+                }
+                if (worker.isShutdown()) {
+                    result.completeExceptionally(new IOException("The item texture loader is stopped."));
+                    return result;
+                }
+                worker.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            String message = installOrUpdate();
+                            stopFollowingUpdate();
+                            result.complete(message);
+                        } catch (IOException | RuntimeException e) {
+                            stopFollowingUpdate();
+                            result.completeExceptionally(e);
+                        }
+                    }
+                });
+                return result;
             }
-        });
+        }
+        if (progress != null) {
+            tell(progress, "An update is already running" + (running.isEmpty() ? "." : ": " + running));
+        }
         return result;
+    }
+
+    private synchronized void stopFollowingUpdate() {
+        iconProgressListeners.clear();
+    }
+
+    /** Tells everyone following the running update what it is doing now. */
+    private void say(String line) {
+        List<Consumer<String>> listeners;
+        synchronized (this) {
+            lastIconProgress = line;
+            listeners = new ArrayList<Consumer<String>>(iconProgressListeners);
+        }
+        for (Consumer<String> listener : listeners) {
+            tell(listener, line);
+        }
+    }
+
+    /** A listener that fails must not stop the install it is watching. */
+    private void tell(Consumer<String> listener, String line) {
+        try {
+            listener.accept(line);
+        } catch (RuntimeException e) {
+            logger.debug("A listener of the inventory icon update failed: " + e);
+        }
+    }
+
+    /**
+     * Calls {@code listener} whenever a check finds a revision newer than the installed pack that it did not know
+     * about before (not on every check that finds it again), from the thread that checked.
+     */
+    public void whenInventoryIconUpdateFound(Consumer<IconPackUpdate> listener) {
+        this.iconUpdateFound = listener;
     }
 
     /** Looks for a newer revision of the installed pack now (it also happens daily), and says when it is done. */
@@ -158,7 +229,7 @@ public final class AssetManager {
                 return "An inventory icon pack is already installed. DiscordSync only updates the pack it manages "
                     + "(leave assets.inventory-icons-url blank); to change this one, replace the file by hand.";
             }
-            fetchPack(target, url, "", -1);
+            fetchPack(target, url, "", -1, "the inventory icon pack");
             return "Inventory icons installed in assets/" + InventoryIconPack.FILE_NAME + ".";
         }
 
@@ -185,21 +256,22 @@ public final class AssetManager {
                 logger.warn("Could not read the inventory icon pack list (" + listFailure.getMessage()
                     + "); installing the pack this DiscordSync was released with.");
             }
-            fetchPack(target, Options.BUILT_IN_ICON_PACK_URL, "", -1);
+            fetchPack(target, Options.BUILT_IN_ICON_PACK_URL, "", -1, "the inventory icon pack");
             return "Inventory icons installed in assets/" + InventoryIconPack.FILE_NAME + ".";
         }
         if (installed != null && offer.revision <= installed.revision) {
             return "The inventory icon pack is up to date (" + installed.describe() + ").";
         }
-        fetchPack(target, offer.url, offer.sha256, offer.size);
         String what = offer.name + ", revision " + offer.revision;
+        fetchPack(target, offer.url, offer.sha256, offer.size, what);
         return (installed == null ? "Inventory icons installed: " + what + "."
             : "Inventory icons updated to " + what + " (it was revision " + installed.revision + "). The old pack is "
             + "kept as assets/" + InventoryIconPack.PREVIOUS_NAME + ".")
             + (offer.notes.isEmpty() ? "" : " " + offer.notes);
     }
 
-    private void fetchPack(Path target, String url, String sha256, long size) throws IOException {
+    private void fetchPack(Path target, String url, String sha256, long size, String what) throws IOException {
+        say("Downloading " + what + (size > 0 ? " (" + megabytes(size) + ")" : "") + "...");
         final boolean[] released = new boolean[1];
         try {
             InventoryIconPack.fetch(target, url, sha256, size, http, new Runnable() {
@@ -208,7 +280,7 @@ public final class AssetManager {
                     released[0] = true;
                     releaseSources();
                 }
-            });
+            }, new DownloadReport(size));
         } catch (IOException | RuntimeException e) {
             if (released[0]) {
                 refresh(); // the sources were closed for a replacement that did not happen
@@ -218,6 +290,50 @@ public final class AssetManager {
         installedPack = InventoryIconPack.readInstalled(target);
         recommendedUpdate = null;
         refresh();
+    }
+
+    private static String megabytes(long bytes) {
+        return String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
+    }
+
+    /**
+     * Turns what an install reports into the few lines an admin should see: every quarter of the download (every
+     * 10 MB when nobody knows how big it is), then the checking and the installing.
+     */
+    private final class DownloadReport implements InventoryIconPack.Progress {
+        private static final long UNKNOWN_SIZE_STEP = 10L * 1024 * 1024;
+        private final long expected;
+        private int reportedPercent;
+        private long reportedSteps;
+
+        DownloadReport(long expected) {
+            this.expected = expected;
+        }
+
+        @Override
+        public void downloading(long downloaded, long total) {
+            long all = total > 0 ? total : expected;
+            if (all > 0) {
+                int percent = (int) Math.min(100, downloaded * 100 / all) / 25 * 25;
+                if (percent > reportedPercent && percent < 100) {
+                    reportedPercent = percent;
+                    say("Downloading... " + percent + "% (" + megabytes(downloaded) + " of " + megabytes(all) + ")");
+                }
+            } else if (downloaded / UNKNOWN_SIZE_STEP > reportedSteps) {
+                reportedSteps = downloaded / UNKNOWN_SIZE_STEP;
+                say("Downloading... " + megabytes(downloaded) + " so far");
+            }
+        }
+
+        @Override
+        public void verifying() {
+            say("Download finished, checking it...");
+        }
+
+        @Override
+        public void installing() {
+            say("Installing it and reloading the item textures...");
+        }
     }
 
     /** Closes every pack so that a file one of them has open can be replaced; {@link #refresh()} opens them again. */
@@ -256,6 +372,14 @@ public final class AssetManager {
         if (before == null || before.latestRevision() != update.latestRevision()) {
             logger.info(update.summary() + " Run /discord update-icons to install it, or click the button in "
                 + "/discord config assets.");
+            Consumer<IconPackUpdate> found = iconUpdateFound;
+            if (found != null) {
+                try {
+                    found.accept(update);
+                } catch (RuntimeException e) {
+                    logger.debug("Telling admins about the newer inventory icon pack failed: " + e);
+                }
+            }
         }
     }
 

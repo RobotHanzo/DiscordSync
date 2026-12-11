@@ -107,4 +107,22 @@ public interface HttpTransport {
      * @return the HTTP status
      */
     int download(String url, Path target, long maxBytes) throws IOException;
+
+    /** Told how far a {@linkplain #download(String, Path, long, DownloadProgress) download} has come. */
+    interface DownloadProgress {
+        /**
+         * @param downloaded the bytes written so far
+         * @param total      the size the server announced, or a negative number when it did not say
+         */
+        void onProgress(long downloaded, long total);
+    }
+
+    /**
+     * Like {@link #download(String, Path, long)}, and tells {@code progress} how far it has come while the body arrives
+     * (called on the calling thread, after each piece that was written). A transport that cannot tell does not, and
+     * the download still works.
+     */
+    default int download(String url, Path target, long maxBytes, DownloadProgress progress) throws IOException {
+        return download(url, target, maxBytes);
+    }
 }
