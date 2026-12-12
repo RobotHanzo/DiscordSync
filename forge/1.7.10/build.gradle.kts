@@ -87,15 +87,20 @@ dependencies {
 apply(from = rootProject.file("gradle/shading.gradle"))
 
 // jar -> shadowJar (bundle + relocate) -> reobfJar (MCP names -> SRG, the only form a real server understands)
+// Keep development jars out of build/libs so they cannot be mistaken for the server jar.
+val intermediateJars = layout.buildDirectory.dir("intermediates/jars")
 tasks.shadowJar.configure {
     configurations.set(listOf(shadowImplementation))
     archiveClassifier.set("dev")
+    destinationDirectory.set(intermediateJars)
 }
 tasks.jar.configure {
     archiveClassifier.set("dev-preshadow")
+    destinationDirectory.set(intermediateJars)
 }
 tasks.named<ReobfuscatedJar>("reobfJar").configure {
     inputJar.set(tasks.shadowJar.flatMap { it.archiveFile })
+    destinationDirectory.set(base.libsDirectory)
 }
 tasks.assemble.configure {
     dependsOn("reobfJar")

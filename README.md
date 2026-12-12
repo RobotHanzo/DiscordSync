@@ -379,11 +379,15 @@ A new platform therefore means implementing `Platform` and forwarding events —
 Gradle runs on **JDK 25** (RetroFuturaGradle requires it); the mod is compiled for Java 8.
 
 ```bash
-./gradlew build                          # compile, test, shade, reobfuscate  -> forge/1.7.10/build/libs/
+./gradlew build                          # compile, test, shade, reobfuscate
 ./gradlew :core:test -PtestJdk=8         # run the core tests on a real Java 8
 python scripts/verify-jar.py <jar> --version <v>   # packaging checks
 scripts/smoke-test.sh                    # boot a real server with the reobfuscated jar and drive it
 ```
+
+Install `forge/1.7.10/build/libs/DiscordSync-forge-1.7.10-<version>.jar` on the server. Gradle writes
+the intermediate development jars to `forge/1.7.10/build/intermediates/jars/`.
+Run `./gradlew clean build` once if `build/libs/` still contains development jars from an earlier build.
 
 ### Brand assets
 

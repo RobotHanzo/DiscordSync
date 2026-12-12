@@ -8,6 +8,9 @@ discord bugs
 discord bug
 discord status
 
+# A dropped item in a loaded spawn chunk exercises the map-view guard in EntityJoinWorldEvent.
+summon Item 562 10 -50 {Health:5s,Item:{id:1s,Count:1b}}
+
 # the interactive config menu: browse, edit, validate, reset, edit lists
 discord config
 discord config presence

@@ -26,6 +26,8 @@ server-port=25599
 motd=DiscordSync smoke test
 max-players=7
 level-type=FLAT
+# Keep the coordinates in the dropped-item command inside a loaded spawn chunk.
+level-seed=-4355030057192553285
 generate-structures=false
 PROPS
 : > "$LOG"
@@ -62,6 +64,7 @@ reject() { if grep -qE -- "$2" "$LOG"; then fail "$1  (found: $(grep -E -m1 -- "
 expect "the mod was discovered by Forge"            "discordsync"
 expect "the server finished starting"               "Done ("
 expect "a default config was created"               "Created a default config"
+expect "the server summoned a dropped item"          "Object successfully summoned"
 
 # nothing may blow up while the mod is loaded or used (known vanilla noise is excluded)
 reject "no class-loading or access errors"          "NoClassDefFoundError|ClassNotFoundException|IllegalAccessError|NoSuchMethodError|NoSuchFieldError|AbstractMethodError|LinkageError|VerifyError"
