@@ -4,11 +4,11 @@
       "id": "gtnh-2.9.2",
       "name": "GT New Horizons 2.9.2",
       "minecraft": "1.7.10",
-      "revision": 3,
-      "url": "https://github.com/RobotHanzo/DiscordSync/releases/download/gtnh-icons-2.9.2-r3/inventory-icons.zip",
-      "sha256": "445ce1ef29b76e98c8fb456e48a2509b2da7714b80fb0420584ff19ddfe9c60c",
-      "size": 73514228,
-      "notes": "Adds the pictures of the Enhanced LootBags groups, which the modpack hands to its clients through TX Loader."
+      "revision": 4,
+      "url": "https://github.com/RobotHanzo/DiscordSync/releases/download/gtnh-icons-2.9.2-r4/inventory-icons.zip",
+      "sha256": "a1eb1967d3f785bbf26111a8bf9f25b90763dd2be1b6e434d41289cc7d5c23fe",
+      "size": 76036297,
+      "notes": "Adds the pictures of 998 GregTech machines the earlier revisions missed, such as the HV and higher energy, dynamo and muffler hatches, wireless hatches and many addon machines."
     }
   ]
 }
