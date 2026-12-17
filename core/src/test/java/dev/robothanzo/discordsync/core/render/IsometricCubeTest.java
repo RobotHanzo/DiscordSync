@@ -65,8 +65,39 @@ class IsometricCubeTest {
             }
         }
 
-        // The hexagon covers 3/4 of its bounding square; allow a little for the antialiased edge.
-        assertThat(opaque).isBetween((int) (64 * 64 * 0.72), (int) (64 * 64 * 0.82));
+        // The game's cube is 14.14 by 15.73 pixels of its 16 pixel slot, and the hexagon covers 3/4 of that box: 67 % of
+        // the slot. Allow for the antialiased edge, which counts every partly covered pixel.
+        assertThat(opaque).isBetween((int) (64 * 64 * 0.64), (int) (64 * 64 * 0.72));
+    }
+
+    @Test
+    void theCubeHasTheProportionsTheGameDrawsIt() {
+        Canvas canvas = cube(1.0);
+        int left = 64;
+        int right = -1;
+        int top = 64;
+        int bottom = -1;
+        for (int y = 0; y < 64; y++) {
+            for (int x = 0; x < 64; x++) {
+                if (canvas.pixel(x, y) >>> 24 > 0) {
+                    left = Math.min(left, x);
+                    right = Math.max(right, x);
+                    top = Math.min(top, y);
+                    bottom = Math.max(bottom, y);
+                }
+            }
+        }
+        double width = (right - left + 1) / 4.0; // in pixels of a 16 pixel slot
+        double height = (bottom - top + 1) / 4.0;
+
+        assertThat(width).as("a cube is 10 * sqrt(2) pixels across").isBetween(13.9, 14.7);
+        assertThat(height).as("and 10 * (sqrt(2) / 2 + cos 30) tall, so taller than wide").isBetween(15.5, 16.1);
+        assertThat((left + right + 1) / 8.0).as("centred in the slot").isBetween(7.9, 8.1);
+        // The corners of the top face sit a quarter of the way down; the vertical edges are 8.66 pixels long.
+        assertThat(canvas.pixel(left + 1, 20)).as("left corner of the top face (3.67 pixels down)").isNotZero();
+        assertThat(canvas.pixel(left + 1, 8)).as("above the left corner").isZero();
+        assertThat(canvas.pixel(left + 1, 12 * 4 + 1)).as("left edge ends 12.33 pixels down").isNotZero();
+        assertThat(canvas.pixel(left + 1, 13 * 4)).as("below the left edge").isZero();
     }
 
     @Test

@@ -5,8 +5,11 @@ package dev.robothanzo.discordsync.core.render;
  * mapped onto a parallelogram. Every output pixel looks up which face it lies on and takes the texel from there
  * (with 2x2 supersampling so the silhouette is not jagged), which needs no 3D library.
  *
- * <p>The cube fills a square. Its outline is a hexagon: the top corner at the top middle, the left and right corners a
- * quarter of the way down, the front corner in the exact middle and the bottom corner at the bottom middle.
+ * <p>The proportions are the game's own. {@code RenderItem} scales a unit cube by 10, turns it 45 degrees around the
+ * vertical axis, tilts it 30 degrees towards the viewer and centres it in the 16 pixel slot, so it is not a square
+ * hexagon: the top is a 2:1 rhombus 14.14 pixels wide, the three vertical edges are 8.66 pixels long, and the whole cube
+ * is 14.14 pixels wide and 15.73 tall. Stretching it to fill the square (as an earlier version did) makes every block
+ * look squat and wide next to the icons a client captured.
  */
 public final class IsometricCube {
 
@@ -14,6 +17,18 @@ public final class IsometricCube {
     private static final double TOP_LIGHT = 1.0;
     private static final double LEFT_LIGHT = 0.8;
     private static final double RIGHT_LIGHT = 0.6;
+
+    /** The cube's scale in the game, and the slot it is drawn into, both in pixels. */
+    private static final double SCALE = 10.0;
+    private static final double SLOT = 16.0;
+    /** Half the width of the top rhombus: the diagonal of a unit face, seen from above, halved. */
+    private static final double HALF_WIDTH = SCALE * Math.sqrt(0.5) / SLOT;
+    /** Half the height of the top rhombus: the tilt of 30 degrees halves what the 45 degree turn makes of it. */
+    private static final double HALF_DEPTH = HALF_WIDTH / 2;
+    /** A vertical edge, foreshortened by the tilt (cos 30 degrees). */
+    private static final double EDGE = SCALE * Math.sqrt(0.75) / SLOT;
+    /** Where the top corner of a full block lies, so that the cube is centred in the slot. */
+    private static final double TOP = 0.5 - (2 * HALF_DEPTH + EDGE) / 2;
 
     private IsometricCube() {
     }
@@ -23,7 +38,8 @@ public final class IsometricCube {
      */
     public static void draw(Canvas canvas, int size, Texture top, Texture left, Texture right, double height) {
         double h = Math.max(0.05, Math.min(1.0, height));
-        double topY = 0.5 * (1.0 - h); // y of the top corner
+        double topY = TOP + EDGE * (1.0 - h); // y of the top corner
+        double edge = EDGE * h;
         for (int py = 0; py < size; py++) {
             for (int px = 0; px < size; px++) {
                 long a = 0;
@@ -34,7 +50,7 @@ public final class IsometricCube {
                     for (int sx = 0; sx < 2; sx++) {
                         double nx = (px + 0.25 + 0.5 * sx) / size;
                         double ny = (py + 0.25 + 0.5 * sy) / size;
-                        int color = colorAt(nx, ny, topY, h, top, left, right);
+                        int color = colorAt(nx, ny, topY, h, edge, top, left, right);
                         int alpha = color >>> 24;
                         a += alpha;
                         r += (long) (color >> 16 & 0xFF) * alpha;
@@ -51,28 +67,29 @@ public final class IsometricCube {
     }
 
     /** The color of the cube at a normalised position, or 0 (clear) outside it. */
-    private static int colorAt(double nx, double ny, double topY, double h, Texture top, Texture left, Texture right) {
-        // Top face: a rhombus from the top corner, spanned by (0.5, 0.25) and (-0.5, 0.25).
-        double dx = nx - 0.5;
-        double dy = ny - topY;
-        double u = dx + 2 * dy;
-        double v = 2 * dy - dx;
+    private static int colorAt(double nx, double ny, double topY, double h, double edge, Texture top, Texture left,
+                               Texture right) {
+        // Top face: a rhombus from the top corner, spanned by (HALF_WIDTH, HALF_DEPTH) and (-HALF_WIDTH, HALF_DEPTH).
+        double dx = (nx - 0.5) / HALF_WIDTH;
+        double dy = (ny - topY) / HALF_DEPTH;
+        double u = (dy + dx) / 2;
+        double v = (dy - dx) / 2;
         if (inside(u) && inside(v)) {
             return Canvas.shade(top.sample(u, v), TOP_LIGHT);
         }
-        // Left face: from the left corner, spanned by (0.5, 0.25) across and (0, 0.5 * h) down.
-        dx = nx;
-        dy = ny - (topY + 0.25);
-        u = 2 * dx;
-        v = (2 * dy - dx) / h;
+        // Left face: from the left corner, spanned by (HALF_WIDTH, HALF_DEPTH) across and (0, edge) down.
+        dx = nx - (0.5 - HALF_WIDTH);
+        dy = ny - (topY + HALF_DEPTH);
+        u = dx / HALF_WIDTH;
+        v = (dy - u * HALF_DEPTH) / edge;
         if (inside(u) && inside(v)) {
             return Canvas.shade(left.sample(u, (1.0 - h) + v * h), LEFT_LIGHT);
         }
-        // Right face: from the front corner, spanned by (0.5, -0.25) across and (0, 0.5 * h) down.
+        // Right face: from the front corner, spanned by (HALF_WIDTH, -HALF_DEPTH) across and (0, edge) down.
         dx = nx - 0.5;
-        dy = ny - (topY + 0.5);
-        u = 2 * dx;
-        v = (2 * dy + dx) / h;
+        dy = ny - (topY + 2 * HALF_DEPTH);
+        u = dx / HALF_WIDTH;
+        v = (dy + u * HALF_DEPTH) / edge;
         if (inside(u) && inside(v)) {
             return Canvas.shade(right.sample(u, (1.0 - h) + v * h), RIGHT_LIGHT);
         }
