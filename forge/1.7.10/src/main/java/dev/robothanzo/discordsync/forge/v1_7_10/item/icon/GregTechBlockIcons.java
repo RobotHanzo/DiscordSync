@@ -38,6 +38,20 @@ final class GregTechBlockIcons {
     }
 
     static IconSpec block(Block block, int meta, List<ModTextures.Root> roots) {
+        return block(block, meta, roots, false);
+    }
+
+    /**
+     * Only the first texture of each face of the block's inventory textures. An ore block's faces are the stone type it
+     * sits in (first) and the ore on top of it (second), and what a game asks the block for with {@code getIcon} is the
+     * first of the two; so this is the stone without the ore. Null when that stone has no picture of its own, which
+     * is not a reason to draw the ore instead.
+     */
+    static IconSpec base(Block block, int meta, List<ModTextures.Root> roots) {
+        return block(block, meta, roots, true);
+    }
+
+    private static IconSpec block(Block block, int meta, List<ModTextures.Root> roots, boolean baseOnly) {
         try {
             Method method = block.getClass().getMethod("getInventoryTextures", int.class);
             if (!method.getReturnType().getName().equals("[[Lgregtech.api.interfaces.ITexture;")) {
@@ -47,13 +61,18 @@ final class GregTechBlockIcons {
             if (faces == null || faces.length <= IconReplay.RIGHT) {
                 return null;
             }
-            List<Layer> top = face(faces[IconReplay.TOP], IconReplay.TOP, roots);
-            List<Layer> left = face(faces[IconReplay.LEFT], IconReplay.LEFT, roots);
-            List<Layer> right = face(faces[IconReplay.RIGHT], IconReplay.RIGHT, roots);
+            List<Layer> top = face(baseOnly ? first(faces[IconReplay.TOP]) : faces[IconReplay.TOP], IconReplay.TOP, roots);
+            List<Layer> left = face(baseOnly ? first(faces[IconReplay.LEFT]) : faces[IconReplay.LEFT], IconReplay.LEFT, roots);
+            List<Layer> right = face(baseOnly ? first(faces[IconReplay.RIGHT]) : faces[IconReplay.RIGHT], IconReplay.RIGHT,
+                roots);
             return top.isEmpty() || left.isEmpty() || right.isEmpty() ? null : IconSpec.cube(top, left, right, 1.0);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             return null;
         }
+    }
+
+    private static Object[] first(Object[] textures) {
+        return textures == null || textures.length == 0 ? null : new Object[] {textures[0]};
     }
 
     private static List<Layer> face(Object[] textures, int side, List<ModTextures.Root> roots)

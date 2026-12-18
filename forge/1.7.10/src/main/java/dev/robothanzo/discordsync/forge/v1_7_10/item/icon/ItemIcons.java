@@ -124,6 +124,18 @@ public final class ItemIcons {
         if (LootBagIcons.is(registry)) {
             return LootBagIcons.resolve(meta);
         }
+        if (BuildCraftFacadeIcons.is(registry)) {
+            IconSpec facade = BuildCraftFacadeIcons.resolve(stack, modIcons);
+            if (facade != null) {
+                return facade;
+            }
+        }
+        if (ExtraUtilitiesMicroblockIcons.is(registry)) {
+            IconSpec micro = ExtraUtilitiesMicroblockIcons.resolve(stack, modIcons);
+            if (micro != null) {
+                return micro;
+            }
+        }
         Block block = Block.getBlockFromItem(item);
         if (modIcons && registry.startsWith("StevesCarts:")) {
             IconSpec cart = StevesCartsIcons.resolve(registry, stack, textures(item.getClass(), registry));
@@ -232,8 +244,8 @@ public final class ItemIcons {
 
     // ------------------------------------------------------------------ blocks
 
-    private static IconSpec block(Block block, ItemStack stack, String registry, int meta, List<ModTextures.Root> textures,
-                                  boolean modIcons) {
+    static IconSpec block(Block block, ItemStack stack, String registry, int meta, List<ModTextures.Root> textures,
+                          boolean modIcons) {
         if (ModNames.namespace(registry).equals("minecraft")) {
             IconSpec known = vanillaBlock(ModNames.path(registry), meta);
             if (known != null) {
@@ -512,7 +524,7 @@ public final class ItemIcons {
      * The textures a modded thing's own files hold: where the class came from, and the mod's container. Empty for
      * vanilla, whose names are known.
      */
-    private static List<ModTextures.Root> textures(Class<?> type, String registry) {
+    static List<ModTextures.Root> textures(Class<?> type, String registry) {
         String namespace = ModNames.namespace(registry);
         if (namespace.equals("minecraft")) {
             return Collections.emptyList();
