@@ -24,4 +24,13 @@ public final class ClassLoaderAssetSource implements AssetSource {
             return Optional.empty();
         }
     }
+
+    @Override
+    public Optional<byte[]> read(String path, int limit) {
+        try (InputStream in = loader.getResourceAsStream(path)) {
+            return in == null ? Optional.<byte[]>empty() : Optional.of(ZipAssetSource.Streams.readPrefix(in, limit));
+        } catch (IOException | RuntimeException e) {
+            return Optional.empty();
+        }
+    }
 }

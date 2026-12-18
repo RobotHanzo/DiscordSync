@@ -1,6 +1,7 @@
 package dev.robothanzo.discordsync.core.assets;
 
 import dev.robothanzo.discordsync.core.config.Options;
+import dev.robothanzo.discordsync.core.item.InventoryRecipes;
 import dev.robothanzo.discordsync.core.item.ItemSnapshot;
 import dev.robothanzo.discordsync.core.platform.ItemSupport;
 import dev.robothanzo.discordsync.core.platform.PlatformPlayer;
@@ -444,6 +445,284 @@ class AssetManagerTest {
 
         assertThat(assets.inventoryIconUpdate()).isEmpty();
         assertThat(assets.inventoryIconStatus()).isEqualTo("Example pack, revision 2");
+    }
+
+    // ------------------------------------------------------------------ slim packs (pack formats)
+
+    private static final String FULL_URL = "https://example.com/packs/example-1.zip";
+    private static final String META_SLIM = "{\"id\":\"example\",\"name\":\"Example pack\",\"revision\":2,\"format\":2}";
+
+    private static byte[] slimPack(String metadata, int color, String recipes) throws IOException {
+        Map<String, byte[]> files = new java.util.LinkedHashMap<String, byte[]>(
+            new MemoryAssets().texture(ICON, 16, 16, color).files);
+        files.put("discordsync-pack.json", metadata.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (recipes != null) {
+            files.put(InventoryIconPack.RECIPES_ENTRY, recipes.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        return zip(files);
+    }
+
+    private static String listed(int revision, String url, String sha256, long size, String extra) {
+        return "{\"id\":\"example\",\"name\":\"Example pack\",\"minecraft\":\"1.0\",\"revision\":" + revision
+            + ",\"url\":\"" + url + "\",\"sha256\":\"" + sha256 + "\",\"size\":" + size + extra + "}";
+    }
+
+    @Test
+    void aSlimPackIsInstalledInPreferenceToTheFullOneWhenNoneIsInstalled() throws Exception {
+        offline();
+        byte[] slim = slimPack(META_SLIM, 0xFF222222, "# registry\tmeta\tnbtKey\tspec\n");
+        byte[] full = pack(META_R1, 0xFF111111);
+        http.serve(Options.ICON_PACK_LIST_URL, "{\"packs\":[" + listed(1, FULL_URL, sha256(full), full.length, "")
+            + "],\"packs2\":[" + listed(2, PACK_URL, sha256(slim), slim.length, ",\"format\":2") + "]}");
+        http.serve(FULL_URL, full);
+        http.serve(PACK_URL, slim);
+
+        String message = assets.updateInventoryIcons().get(5, TimeUnit.SECONDS);
+        awaitSettled();
+
+        assertThat(message).contains("installed").contains("Example pack, revision 2");
+        assertThat(http.gets).containsExactly(Options.ICON_PACK_LIST_URL, PACK_URL);
+        assertThat(Files.readAllBytes(InventoryIconPack.locate(dir))).isEqualTo(slim);
+        assertThat(InventoryIconPack.readInstalled(InventoryIconPack.locate(dir)).format).isEqualTo(2);
+        assertThat(assets.library().get().texture(ICON).get().pixel(0, 0)).isEqualTo(0xFF222222);
+    }
+
+    @Test
+    void anInstalledFullPackKeepsWorkingAndIsToldAboutTheSlimRevisionWithoutDownloadingIt() throws Exception {
+        offline();
+        byte[] full = pack(META_R1, 0xFF111111);
+        installed(full);
+        http.serve(Options.ICON_PACK_LIST_URL, "{\"packs\":[" + listed(1, FULL_URL, "", -1, "") + "],\"packs2\":["
+            + listed(2, PACK_URL, "", -1, ",\"format\":2,\"notes\":\"Smaller.\"") + "]}");
+        assets.refresh();
+        awaitSettled();
+        assertThat(assets.library().get().texture(ICON).get().pixel(0, 0)).as("the full pack works").isEqualTo(0xFF111111);
+
+        awaitUpdateCheck();
+
+        IconPackUpdate update = assets.inventoryIconUpdate().get();
+        assertThat(update.latestRevision()).isEqualTo(2);
+        assertThat(update.summary()).contains("Smaller.");
+        assertThat(http.gets).doesNotContain(PACK_URL, FULL_URL);
+        assertThat(Files.readAllBytes(InventoryIconPack.locate(dir))).isEqualTo(full);
+    }
+
+    @Test
+    void aSlimPackThisVersionDoesNotSupportIsNeitherRecommendedNorInstalled() throws Exception {
+        offline();
+        byte[] full = pack(META_R1, 0xFF111111);
+        installed(full);
+        http.serve(Options.ICON_PACK_LIST_URL, "{\"packs\":[" + listed(1, FULL_URL, "", -1, "") + "],\"packs2\":["
+            + listed(2, PACK_URL, "", -1, ",\"format\":" + (InventoryIconPack.SUPPORTED_FORMAT + 1)) + "]}");
+
+        awaitUpdateCheck();
+        String message = assets.updateInventoryIcons().get(5, TimeUnit.SECONDS);
+
+        assertThat(assets.inventoryIconUpdate()).isEmpty();
+        assertThat(message).contains("up to date");
+        assertThat(http.gets).doesNotContain(PACK_URL);
+        assertThat(Files.readAllBytes(InventoryIconPack.locate(dir))).isEqualTo(full);
+    }
+
+    @Test
+    void aPackThatSaysItIsOfANewerFormatThanTheListClaimedIsRefusedAndNothingChanges() throws Exception {
+        offline();
+        byte[] old = pack(META_R1, 0xFF111111);
+        Path file = installed(old);
+        byte[] future = slimPack("{\"id\":\"example\",\"name\":\"Example pack\",\"revision\":2,\"format\":"
+            + (InventoryIconPack.SUPPORTED_FORMAT + 1) + "}", 0xFF222222, "# later\n");
+        http.serve(Options.ICON_PACK_LIST_URL, list(2, sha256(future), future.length, "")); // the list says format 1
+        http.serve(PACK_URL, future);
+
+        assertThatThrownBy(() -> assets.updateInventoryIcons().get(5, TimeUnit.SECONDS))
+            .hasCauseInstanceOf(IOException.class).hasMessageContaining("needs a newer DiscordSync");
+
+        assertThat(Files.readAllBytes(file)).isEqualTo(old);
+    }
+
+    @Test
+    void anEmptyRecipesFileOrAnyOtherAssetIsRefused() throws Exception {
+        offline();
+        String url = "https://example.com/inventory-icons.zip";
+        config.set(Options.ASSETS_INVENTORY_ICONS_URL, url);
+        http.serve(url, slimPack(META_SLIM, 0xFF222222, ""));
+
+        assertThatThrownBy(() -> assets.updateInventoryIcons().get(5, TimeUnit.SECONDS))
+            .hasCauseInstanceOf(IOException.class).hasMessageContaining("recipes");
+
+        Map<String, byte[]> files = new java.util.LinkedHashMap<String, byte[]>(
+            new MemoryAssets().texture(ICON, 16, 16, 0xFF222222).files);
+        files.put("assets/discordsync/recipes/other.tsv", new byte[] {'#'});
+        http.serve(url, zip(files));
+
+        assertThatThrownBy(() -> assets.updateInventoryIcons().get(5, TimeUnit.SECONDS))
+            .hasCauseInstanceOf(IOException.class).hasMessageContaining("assets other than valid captured inventory icons");
+        assertThat(Files.exists(InventoryIconPack.locate(dir))).isFalse();
+    }
+
+    @Test
+    void aPackWithOnlyRecipesAndNoIconIsStillNoPack() throws Exception {
+        offline();
+        String url = "https://example.com/inventory-icons.zip";
+        config.set(Options.ASSETS_INVENTORY_ICONS_URL, url);
+        http.serve(url, zip(java.util.Collections.singletonMap(InventoryIconPack.RECIPES_ENTRY,
+            "# nothing\n".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+
+        assertThatThrownBy(() -> assets.updateInventoryIcons().get(5, TimeUnit.SECONDS))
+            .hasCauseInstanceOf(IOException.class).hasMessageContaining("no captured inventory icons");
+    }
+
+    @Test
+    void anInstalledPackOfANewerFormatThanThisVersionKnowsIsWarnedAboutButStillUsed() throws Exception {
+        offline();
+        installed(slimPack("{\"id\":\"example\",\"name\":\"Example pack\",\"revision\":9,\"format\":"
+            + (InventoryIconPack.SUPPORTED_FORMAT + 1) + "}", 0xFF333333, "# later\n"));
+
+        assets.refresh();
+        awaitSettled();
+
+        assertThat(platform.log.warnings).anyMatch(w -> w.contains("pack format "
+            + (InventoryIconPack.SUPPORTED_FORMAT + 1)) && w.contains("Update DiscordSync"));
+        assertThat(assets.library().get().texture(ICON).get().pixel(0, 0)).isEqualTo(0xFF333333);
+    }
+
+    @Test
+    void thePackFormatIsReadFromTheMetadataAndDefaultsToOneOnlyWhenTheMetadataDoesNotSay() throws Exception {
+        assertThat(InventoryIconPack.readInstalled(installed(pack(null, 0xFF111111))).format).isEqualTo(1);
+        assertThat(InventoryIconPack.readInstalled(installed(pack(META_R2, 0xFF111111))).format).isEqualTo(1);
+        assertThat(InventoryIconPack.readInstalled(installed(pack(META_SLIM, 0xFF111111))).format).isEqualTo(2);
+        assertThat(InventoryIconPack.readInstalled(installed(pack(
+            "{\"id\":\"example\",\"revision\":2,\"format\":1}", 0xFF111111))).format).isEqualTo(1);
+        assertThat(InventoryIconPack.readInstalled(installed(pack(
+            "{\"id\":\"example\",\"revision\":2,\"format\":7}", 0xFF111111))).format).isEqualTo(7);
+    }
+
+    @Test
+    void aFormatThatIsNotAPositiveWholeNumberIsNeverTakenForFormatOne() throws Exception {
+        for (String format : new String[] {"\"x\"", "\"3\"", "\"2\"", "3.0", "2.0", "2.5", "99999999999", "0", "-1",
+            "true", "false", "null", "[]", "[2]", "{}", "1e0"}) {
+            InventoryIconPack.Installed pack = InventoryIconPack.readInstalled(installed(pack(
+                "{\"id\":\"example\",\"revision\":2,\"format\":" + format + "}", 0xFF111111)));
+
+            assertThat(pack.format).as("format " + format).isGreaterThan(InventoryIconPack.SUPPORTED_FORMAT);
+            assertThat(pack.id).as("the rest of the metadata is still read").isEqualTo("example");
+            assertThat(pack.revision).isEqualTo(2);
+        }
+    }
+
+    @Test
+    void anInstalledPackWithAFormatThatCannotBeReadIsWarnedAboutLikeOneOfANewerFormat() throws Exception {
+        offline();
+        installed(slimPack("{\"id\":\"example\",\"name\":\"Example pack\",\"revision\":9,\"format\":\"3\"}", 0xFF333333,
+            "# later\n"));
+
+        assets.refresh();
+        awaitSettled();
+
+        assertThat(platform.log.warnings).anyMatch(w -> w.contains("a pack format this version cannot read")
+            && w.contains("Update DiscordSync"));
+    }
+
+    @Test
+    void aDownloadedPackWithAFormatThatCannotBeReadIsRefusedAndNothingChanges() throws Exception {
+        offline();
+        byte[] old = pack(META_R1, 0xFF111111);
+        Path file = installed(old);
+        for (String format : new String[] {"\"3\"", "99999999999", "0", "-1", "true", "3.0"}) {
+            byte[] odd = slimPack("{\"id\":\"example\",\"name\":\"Example pack\",\"revision\":2,\"format\":" + format + "}",
+                0xFF222222, "# later\n");
+            http.serve(Options.ICON_PACK_LIST_URL, list(2, sha256(odd), odd.length, ""));
+            http.serve(PACK_URL, odd);
+
+            assertThatThrownBy(() -> assets.updateInventoryIcons().get(5, TimeUnit.SECONDS))
+                .as("format " + format).hasCauseInstanceOf(IOException.class)
+                .hasMessageContaining("needs a newer DiscordSync");
+
+            assertThat(Files.readAllBytes(file)).as("format " + format).isEqualTo(old);
+        }
+    }
+
+    @Test
+    void theMetadataIsReadOnlyUpToItsLimitWhateverSizeTheZipClaimsForIt() throws Exception {
+        StringBuilder padded = new StringBuilder("{\"id\":\"example\",\"revision\":2,\"format\":2}");
+        for (int i = 0; i < 40_000; i++) {
+            padded.append(' ');
+        }
+        byte[] zip = pack(padded.toString(), 0xFF111111);
+        claimSize(zip, "discordsync-pack.json", 40);
+
+        InventoryIconPack.Installed pack = InventoryIconPack.readInstalled(installed(zip));
+
+        assertThat(pack).as("a pack, but one that does not say which").isNotNull();
+        assertThat(pack.id).isNull();
+        assertThat(pack.format).isEqualTo(1);
+        assertThat(InventoryIconPack.readInstalled(installed(pack("{\"id\":\"example\",\"revision\":2}"
+            + new String(new char[8_000]).replace('\0', ' '), 0xFF111111))).id).isEqualTo("example");
+    }
+
+    // ------------------------------------------------------------------ the size of the recipes file
+
+    /** The zip with the size that its central directory gives the entry {@code name} changed, as a hostile pack would. */
+    private static void claimSize(byte[] zip, String name, int claimed) {
+        byte[] wanted = name.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        int patched = 0;
+        for (int i = 0; i + 46 < zip.length; i++) {
+            if (zip[i] == 0x50 && zip[i + 1] == 0x4b && zip[i + 2] == 0x01 && zip[i + 3] == 0x02) {
+                int length = zip[i + 28] & 0xFF | (zip[i + 29] & 0xFF) << 8;
+                if (length == wanted.length && java.util.Arrays.equals(wanted, java.util.Arrays.copyOfRange(zip, i + 46,
+                    i + 46 + length))) {
+                    for (int b = 0; b < 4; b++) {
+                        zip[i + 24 + b] = (byte) (claimed >>> 8 * b);
+                    }
+                    patched++;
+                }
+            }
+        }
+        assertThat(patched).isEqualTo(1);
+    }
+
+    /** {@code size} bytes of comment lines, which a ZIP squeezes into a few KB. */
+    private static String comments(int size) {
+        StringBuilder text = new StringBuilder(size);
+        text.append("# registry\tmeta\tnbtKey\tspec\n");
+        while (text.length() < size) {
+            text.append("################################################################################################"
+                + "##############################\n");
+        }
+        text.setLength(size);
+        return text.toString();
+    }
+
+    @Test
+    void aRecipesFileOfMoreThanFourMiBIsRefusedWhileOneOfExactlyFourMiBIsInstalled() throws Exception {
+        offline();
+        String url = "https://example.com/inventory-icons.zip";
+        config.set(Options.ASSETS_INVENTORY_ICONS_URL, url);
+        http.serve(url, slimPack(META_SLIM, 0xFF222222, comments(InventoryRecipes.MAX_ENTRY_BYTES + 1)));
+
+        assertThatThrownBy(() -> assets.updateInventoryIcons().get(5, TimeUnit.SECONDS))
+            .hasCauseInstanceOf(IOException.class).hasMessageContaining("recipes file")
+            .hasMessageContaining("larger than 4 MiB");
+        assertThat(Files.exists(InventoryIconPack.locate(dir))).isFalse();
+
+        http.serve(url, slimPack(META_SLIM, 0xFF222222, comments(InventoryRecipes.MAX_ENTRY_BYTES)));
+        assets.updateInventoryIcons().get(10, TimeUnit.SECONDS);
+
+        assertThat(Files.exists(InventoryIconPack.locate(dir))).isTrue();
+    }
+
+    @Test
+    void aRecipesFileThatInflatesToMoreThanTheZipSaysItWillIsRefused() throws Exception {
+        offline();
+        String url = "https://example.com/inventory-icons.zip";
+        config.set(Options.ASSETS_INVENTORY_ICONS_URL, url);
+        byte[] lying = slimPack(META_SLIM, 0xFF222222, comments(InventoryRecipes.MAX_ENTRY_BYTES + 1));
+        claimSize(lying, InventoryIconPack.RECIPES_ENTRY, 1000);
+        http.serve(url, lying);
+
+        assertThatThrownBy(() -> assets.updateInventoryIcons().get(5, TimeUnit.SECONDS))
+            .hasCauseInstanceOf(IOException.class).hasMessageContaining("larger than 4 MiB");
+        assertThat(Files.exists(InventoryIconPack.locate(dir))).isFalse();
     }
 
     // ------------------------------------------------------------------ progress and being told

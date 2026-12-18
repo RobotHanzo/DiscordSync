@@ -1,5 +1,6 @@
 package dev.robothanzo.discordsync.core.item;
 
+import dev.robothanzo.discordsync.core.render.BoxModelRenderer;
 import dev.robothanzo.discordsync.core.render.Canvas;
 import dev.robothanzo.discordsync.core.render.IsometricCube;
 import dev.robothanzo.discordsync.core.render.MinecraftFont;
@@ -9,7 +10,9 @@ import dev.robothanzo.discordsync.core.render.TooltipPainter;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -125,8 +128,83 @@ public final class ClassicItemRenderer implements ItemRenderer {
                 canvas.draw(cube, 0, 0);
                 return true;
             }
+        } else if (spec.kind() == IconSpec.Kind.MODEL) {
+            return paintModel(canvas, spec, textures, side);
         }
         return false;
+    }
+
+    /**
+     * A model of boxes through the same view as a cube. Like a cube it is dropped, so that a fallback sprite can take its
+     * place, rather than drawn with a face missing when a face that names layers has no texture it is built on (see
+     * {@link #composeFaceOnBase}: a face whose first layer is missing is missing, whatever overlays it has); nothing is
+     * drawn either when the model comes out blank (no boxes, no faces, or entirely outside the slot).
+     */
+    private static boolean paintModel(Canvas canvas, IconSpec spec, TextureLibrary textures, int side) {
+        Map<List<IconSpec.Layer>, Optional<Texture>> composed =
+            new IdentityHashMap<List<IconSpec.Layer>, Optional<Texture>>();
+        List<BoxModelRenderer.Part> parts = new ArrayList<BoxModelRenderer.Part>();
+        for (IconSpec.Box box : spec.boxes()) {
+            BoxModelRenderer.Part part = new BoxModelRenderer.Part(box.x0(), box.y0(), box.z0(), box.x1(), box.y1(),
+                box.z1());
+            for (IconSpec.Face face : IconSpec.Face.values()) {
+                List<IconSpec.Layer> layers = box.layers(face);
+                if (layers.isEmpty()) {
+                    continue;
+                }
+                Optional<Texture> texture = composed.get(layers);
+                if (texture == null) {
+                    texture = composeFaceOnBase(layers, textures);
+                    composed.put(layers, texture);
+                }
+                if (!texture.isPresent()) {
+                    return false;
+                }
+                IconSpec.Uv uv = box.uv(face);
+                if (uv == null) {
+                    part.texture(face.index(), texture.get());
+                } else {
+                    part.texture(face.index(), texture.get(), uv.u0(), uv.v0(), uv.u1(), uv.v1());
+                }
+            }
+            if (part.hasTexture()) {
+                parts.add(part);
+            }
+        }
+        if (parts.isEmpty()) {
+            return false;
+        }
+        IconSpec.Transform transform = spec.transform();
+        Canvas model = new Canvas(side, side);
+        BoxModelRenderer.draw(model, side, parts, transform.scale(), transform.tx(), transform.ty(), transform.tz());
+        for (int y = 0; y < side; y++) {
+            for (int x = 0; x < side; x++) {
+                if (model.pixel(x, y) >>> 24 != 0) {
+                    canvas.draw(model, 0, 0);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * {@link #composeFace} for a face that is built on its first layer (a block's own texture, then overlays such as a
+     * tinted grass fringe): empty when none of the first layer's textures is there, even if later layers are, because
+     * an overlay without what it overlays is a wrong picture, not a partial one. A later layer that is missing is left
+     * out. This is the rule of models and of run time recipes; a cube keeps its older, looser one.
+     */
+    static Optional<Texture> composeFaceOnBase(List<IconSpec.Layer> layers, TextureLibrary textures) {
+        if (layers.isEmpty()) {
+            return Optional.empty();
+        }
+        IconSpec.Layer base = layers.get(0);
+        for (String candidate : base.candidates()) {
+            if (textures.texture(candidate, base.columns(), base.rows(), base.tile()).isPresent()) {
+                return composeFace(layers, textures);
+            }
+        }
+        return Optional.empty();
     }
 
     /** Stacks the available layers of one face in draw order. */

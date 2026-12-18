@@ -42,6 +42,21 @@ public final class ZipAssetSource implements AssetSource, Closeable {
     }
 
     @Override
+    public Optional<byte[]> read(String path, int limit) {
+        try {
+            ZipEntry entry = zip.getEntry(path);
+            if (entry == null || entry.isDirectory()) {
+                return Optional.empty();
+            }
+            try (InputStream in = zip.getInputStream(entry)) {
+                return Optional.of(Streams.readPrefix(in, limit));
+            }
+        } catch (IOException | IllegalStateException e) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
     public void close() throws IOException {
         zip.close();
     }
@@ -65,6 +80,27 @@ public final class ZipAssetSource implements AssetSource, Closeable {
                 out.write(chunk, 0, n);
             }
             return Optional.of(out.toByteArray());
+        }
+
+        /**
+         * Reads the stream, but at most {@code max + 1} bytes (and {@code max} is at most {@link AssetSource#MAX_FILE_BYTES}):
+         * the whole stream when it has {@code max} bytes or fewer, otherwise its first {@code max + 1}, which is enough
+         * to tell that it is longer. The rest of a long stream (a zip bomb) is never inflated.
+         */
+        static byte[] readPrefix(InputStream in, int max) throws IOException {
+            int wanted = Math.min(max, AssetSource.MAX_FILE_BYTES) + 1;
+            ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(wanted, 16 * 1024));
+            byte[] chunk = new byte[8192];
+            int total = 0;
+            while (total < wanted) {
+                int n = in.read(chunk, 0, Math.min(chunk.length, wanted - total));
+                if (n < 0) {
+                    break;
+                }
+                out.write(chunk, 0, n);
+                total += n;
+            }
+            return out.toByteArray();
         }
     }
 }

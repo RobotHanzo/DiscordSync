@@ -24,16 +24,27 @@ public final class DirectoryAssetSource implements AssetSource {
 
     @Override
     public Optional<byte[]> read(String path) {
+        return read(path, MAX_FILE_BYTES, true);
+    }
+
+    @Override
+    public Optional<byte[]> read(String path, int limit) {
+        return read(path, limit, false);
+    }
+
+    private Optional<byte[]> read(String path, int limit, boolean refuseBigger) {
         if (!path.startsWith(PREFIX) || path.length() == PREFIX.length()) {
             return Optional.empty();
         }
         try {
             Path file = root.resolve(path.substring(PREFIX.length())).normalize();
-            if (!file.startsWith(root) || !Files.isRegularFile(file) || Files.size(file) > MAX_FILE_BYTES) {
+            if (!file.startsWith(root) || !Files.isRegularFile(file)
+                || refuseBigger && Files.size(file) > MAX_FILE_BYTES) {
                 return Optional.empty();
             }
             try (InputStream in = Files.newInputStream(file)) {
-                return ZipAssetSource.Streams.readCapped(in, MAX_FILE_BYTES);
+                return refuseBigger ? ZipAssetSource.Streams.readCapped(in, MAX_FILE_BYTES)
+                    : Optional.of(ZipAssetSource.Streams.readPrefix(in, limit));
             }
         } catch (IOException | RuntimeException e) {
             return Optional.empty(); // an unreadable file is the same as "not in this folder"

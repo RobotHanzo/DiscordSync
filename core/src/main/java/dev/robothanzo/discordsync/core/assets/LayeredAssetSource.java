@@ -25,4 +25,15 @@ public final class LayeredAssetSource implements AssetSource {
         }
         return Optional.empty();
     }
+
+    @Override
+    public Optional<byte[]> read(String path, int limit) {
+        for (AssetSource layer : layers) {
+            Optional<byte[]> found = layer.read(path, limit);
+            if (found.isPresent()) {
+                return found;
+            }
+        }
+        return Optional.empty();
+    }
 }

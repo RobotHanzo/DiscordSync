@@ -10,25 +10,35 @@ package dev.robothanzo.discordsync.core.render;
  * hexagon: the top is a 2:1 rhombus 14.14 pixels wide, the three vertical edges are 8.66 pixels long, and the whole cube
  * is 14.14 pixels wide and 15.73 tall. Stretching it to fill the square (as an earlier version did) makes every block
  * look squat and wide next to the icons a client captured.
+ *
+ * <p>The view this class draws is the one {@link BoxModelRenderer} generalises to arbitrary boxes; the conventions below
+ * are the ones both share (block space: {@code x} east, {@code y} up, {@code z} south):
+ * <ul>
+ * <li>the top face is a rhombus whose texture runs east (screen right and down) along {@code u} and south (screen left
+ * and down) along {@code v}, so its far corner is the north-west one and its near corner the south-east one;</li>
+ * <li>the <em>left</em> face is the one towards the <em>south</em> ({@code u} runs west to east) and the <em>right</em>
+ * face the one towards the <em>east</em> ({@code u} runs south to north, which is to the right on the screen);</li>
+ * <li>a face's texture runs left to right and top to bottom as seen from outside.</li>
+ * </ul>
  */
 public final class IsometricCube {
 
     /** Vanilla lights the top fully and the two visible sides at 80 % and 60 %. */
-    private static final double TOP_LIGHT = 1.0;
-    private static final double LEFT_LIGHT = 0.8;
-    private static final double RIGHT_LIGHT = 0.6;
+    static final double TOP_LIGHT = 1.0;
+    static final double LEFT_LIGHT = 0.8;
+    static final double RIGHT_LIGHT = 0.6;
 
     /** The cube's scale in the game, and the slot it is drawn into, both in pixels. */
-    private static final double SCALE = 10.0;
-    private static final double SLOT = 16.0;
+    static final double SCALE = 10.0;
+    static final double SLOT = 16.0;
     /** Half the width of the top rhombus: the diagonal of a unit face, seen from above, halved. */
-    private static final double HALF_WIDTH = SCALE * Math.sqrt(0.5) / SLOT;
+    static final double HALF_WIDTH = SCALE * Math.sqrt(0.5) / SLOT;
     /** Half the height of the top rhombus: the tilt of 30 degrees halves what the 45 degree turn makes of it. */
-    private static final double HALF_DEPTH = HALF_WIDTH / 2;
+    static final double HALF_DEPTH = HALF_WIDTH / 2;
     /** A vertical edge, foreshortened by the tilt (cos 30 degrees). */
-    private static final double EDGE = SCALE * Math.sqrt(0.75) / SLOT;
+    static final double EDGE = SCALE * Math.sqrt(0.75) / SLOT;
     /** Where the top corner of a full block lies, so that the cube is centred in the slot. */
-    private static final double TOP = 0.5 - (2 * HALF_DEPTH + EDGE) / 2;
+    static final double TOP = 0.5 - (2 * HALF_DEPTH + EDGE) / 2;
 
     private IsometricCube() {
     }

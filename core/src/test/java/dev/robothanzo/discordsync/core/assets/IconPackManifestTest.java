@@ -130,4 +130,123 @@ class IconPackManifestTest {
 
         assertThat(IconPackManifest.pick(offers, null, "1.7.10")).isNotNull();
     }
+
+    // ------------------------------------------------------------------ pack formats
+
+    /** A pack of the given format, as the maintainers would list it. */
+    private static String formatted(String id, int revision, int format) {
+        String entry = pack(id, revision, "1.7.10");
+        return entry.substring(0, entry.length() - 1) + ",\"format\":" + format + "}";
+    }
+
+    private static String list(String packs, String packs2) {
+        return "{\"packs\":[" + packs + "]" + (packs2 == null ? "" : ",\"packs2\":[" + packs2 + "]") + "}";
+    }
+
+    @Test
+    void aPackListFromBeforePackFormatsReadsAsFormatOne() throws Exception {
+        List<IconPackManifest.Offer> offers = parse(list(pack("a", 1, "1.7.10") + "," + pack("a", 2, "1.7.10"), null));
+
+        assertThat(offers).extracting(o -> o.format).containsExactly(1, 1);
+    }
+
+    @Test
+    void readsTheFormatOfAPackAndTheSecondList() throws Exception {
+        List<IconPackManifest.Offer> offers = parse(list(pack("a", 4, "1.7.10"),
+            formatted("a", 5, 2) + "," + formatted("b", 1, 3)));
+
+        assertThat(offers).extracting(o -> o.id + "/" + o.revision + "/" + o.format)
+            .as("the first list, then the second, in the order written")
+            .containsExactly("a/4/1", "a/5/2", "b/1/3");
+    }
+
+    @Test
+    void aFormatThatIsNotAPositiveNumberSkipsThePackInsteadOfPassingItOffAsFormatOne() throws Exception {
+        List<IconPackManifest.Offer> offers = parse(list(pack("ok", 1, "1.7.10") + "," + String.join(",",
+            "{\"id\":\"zero\",\"revision\":1,\"url\":\"https://e.com/a.zip\",\"format\":0}",
+            "{\"id\":\"text\",\"revision\":1,\"url\":\"https://e.com/a.zip\",\"format\":\"two\"}",
+            "{\"id\":\"huge\",\"revision\":1,\"url\":\"https://e.com/a.zip\",\"format\":99999999999}"), null));
+
+        assertThat(offers).extracting(o -> o.id).containsExactly("ok");
+    }
+
+    @Test
+    void theSecondListIsOptionalAndAnythingButAnArrayInItsPlaceIsIgnored() throws Exception {
+        assertThat(parse("{\"packs\":[" + pack("a", 1, "") + "],\"packs2\":{}}")).hasSize(1);
+        assertThat(parse("{\"packs\":[" + pack("a", 1, "") + "],\"packs2\":\"later\"}")).hasSize(1);
+        assertThat(parse("{\"packs\":[" + pack("a", 1, "") + "],\"packs2\":[]}")).hasSize(1);
+        assertThatThrownBy(() -> parse("{\"packs2\":[" + pack("a", 1, "") + "]}"))
+            .as("the list every version reads must be there").isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void aMalformedPackOfTheSecondListIsSkippedLikeAnyOther() throws Exception {
+        List<IconPackManifest.Offer> offers = parse(list(pack("a", 1, ""),
+            "{\"id\":\"no-url\",\"revision\":2,\"format\":2}," + formatted("a", 3, 2)));
+
+        assertThat(offers).extracting(o -> o.revision).containsExactly(1, 3);
+    }
+
+    @Test
+    void withoutAnInstalledPackTheSlimPackIsPreferredWhenThisVersionSupportsIt() throws Exception {
+        List<IconPackManifest.Offer> offers = parse(list(pack("gtnh", 4, "1.7.10"), formatted("gtnh", 5, 2)));
+
+        IconPackManifest.Offer offer = IconPackManifest.pick(offers, null, "1.7.10", 2);
+
+        assertThat(offer.revision).isEqualTo(5);
+        assertThat(offer.format).isEqualTo(2);
+    }
+
+    @Test
+    void aFullPackAlreadyInstalledIsToldAboutTheNewerSlimRevision() throws Exception {
+        List<IconPackManifest.Offer> offers = parse(list(pack("gtnh", 4, "1.7.10"), formatted("gtnh", 5, 2)));
+
+        assertThat(IconPackManifest.pick(offers, "gtnh", "1.7.10", 2).revision).isEqualTo(5);
+    }
+
+    @Test
+    void aSlimPackThatThisVersionDoesNotSupportIsNeverOffered() throws Exception {
+        List<IconPackManifest.Offer> offers = parse(list(pack("gtnh", 4, "1.7.10"), formatted("gtnh", 5, 2)));
+
+        IconPackManifest.Offer installed = IconPackManifest.pick(offers, "gtnh", "1.7.10", 1);
+        IconPackManifest.Offer fresh = IconPackManifest.pick(offers, null, "1.7.10", 1);
+
+        assertThat(installed.revision).as("the newest pack it can use").isEqualTo(4);
+        assertThat(fresh.revision).isEqualTo(4);
+        assertThat(IconPackManifest.pick(parse(list("", formatted("gtnh", 5, 2))), null, "1.7.10", 1))
+            .as("a list of nothing but slim packs has nothing for it").isNull();
+        assertThat(IconPackManifest.pick(parse(list("", formatted("gtnh", 5, 2))), "gtnh", "1.7.10", 1)).isNull();
+    }
+
+    @Test
+    void theRunningVersionUsesItsOwnLimitByDefault() throws Exception {
+        List<IconPackManifest.Offer> offers = parse(list(pack("gtnh", 4, "1.7.10"),
+            formatted("gtnh", 5, InventoryIconPack.SUPPORTED_FORMAT) + ","
+                + formatted("gtnh", 6, InventoryIconPack.SUPPORTED_FORMAT + 1)));
+
+        assertThat(IconPackManifest.pick(offers, "gtnh", "1.7.10").revision).isEqualTo(5);
+    }
+
+    @Test
+    void anUnsupportedPackDoesNotDecideWhichPackAFreshServerGets() throws Exception {
+        List<IconPackManifest.Offer> offers = parse(list(formatted("future", 9, 3) + "," + pack("gtnh", 4, "1.7.10"),
+            null));
+
+        assertThat(IconPackManifest.pick(offers, null, "1.7.10", 2).id).isEqualTo("gtnh");
+    }
+
+    @Test
+    void ofTwoOffersWithTheSameRevisionTheHigherFormatWins() throws Exception {
+        List<IconPackManifest.Offer> offers = parse(list(pack("gtnh", 5, "1.7.10"), formatted("gtnh", 5, 2)));
+
+        assertThat(IconPackManifest.pick(offers, "gtnh", "1.7.10", 2).format).isEqualTo(2);
+        assertThat(IconPackManifest.pick(offers, "gtnh", "1.7.10", 1).format).isEqualTo(1);
+    }
+
+    @Test
+    void aNewerFullRevisionStillBeatsAnOlderSlimOne() throws Exception {
+        List<IconPackManifest.Offer> offers = parse(list(pack("gtnh", 6, "1.7.10"), formatted("gtnh", 5, 2)));
+
+        assertThat(IconPackManifest.pick(offers, null, "1.7.10", 2).revision).isEqualTo(6);
+    }
 }

@@ -3,6 +3,7 @@ package dev.robothanzo.discordsync.core.assets;
 import dev.robothanzo.discordsync.core.config.DiscordSyncConfig;
 import dev.robothanzo.discordsync.core.config.Options;
 import dev.robothanzo.discordsync.core.http.HttpTransport;
+import dev.robothanzo.discordsync.core.item.InventoryRecipes;
 import dev.robothanzo.discordsync.core.platform.Platform;
 import dev.robothanzo.discordsync.core.platform.PlatformLogger;
 import dev.robothanzo.discordsync.core.render.TextureLibrary;
@@ -450,7 +451,14 @@ public final class AssetManager {
             }
         }
         Path inventory = InventoryIconPack.locate(dir);
-        installedPack = InventoryIconPack.readInstalled(inventory);
+        InventoryIconPack.Installed pack = InventoryIconPack.readInstalled(inventory);
+        installedPack = pack;
+        if (pack != null && pack.format > InventoryIconPack.SUPPORTED_FORMAT) {
+            logger.warn("The installed inventory icon pack (" + pack.describe() + ") is in " + pack.describeFormat()
+                + " but this DiscordSync understands up to format " + InventoryIconPack.SUPPORTED_FORMAT
+                + ": the icons it leaves out will be missing. Update DiscordSync, or move the pack out of the assets "
+                + "folder and run /discord update-icons.");
+        }
         if (Files.isRegularFile(inventory)) {
             try {
                 ZipAssetSource zip = new ZipAssetSource(inventory);
@@ -477,7 +485,8 @@ public final class AssetManager {
             }
         }
 
-        TextureLibrary built = new TextureLibrary(new LayeredAssetSource(layers));
+        // A new library draws from the recipes of the pack as it is now: a replaced pack never keeps old recipes.
+        TextureLibrary built = new TextureLibrary(new LayeredAssetSource(layers), new InventoryRecipes(logger));
         String failure = null;
         try {
             built.font(); // fails when no pack at all provides the font

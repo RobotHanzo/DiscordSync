@@ -16,20 +16,49 @@ import java.util.Optional;
  */
 public final class TextureLibrary {
 
+    /**
+     * Draws a texture that no file of the pack provides, out of other textures of the same pack. The library asks it
+     * for a name only after the pack turned out not to have a file for it, so a file always wins over a drawing.
+     */
+    public interface Synthesizer {
+        /**
+         * @param location a texture name in the form {@code domain:path}
+         * @param library  the library to take the textures from; it is the one that asked
+         * @return the picture, or empty when this does not know the name or cannot draw it (then the texture is
+         *     missing, exactly as when nothing provides it)
+         */
+        Optional<Texture> synthesize(String location, TextureLibrary library);
+    }
+
     private static final int MAX_CACHED = 1024;
     private static final long MAX_PIXELS = 4096L * 4096L;
 
     private final AssetSource source;
+    private final Synthesizer synthesizer;
     private final Map<String, Optional<Texture>> cache = new LinkedHashMap<String, Optional<Texture>>(64, 0.75f, true);
     private MinecraftFont font;
 
     public TextureLibrary(AssetSource source) {
+        this(source, null);
+    }
+
+    /** @param synthesizer what draws the textures that the pack has no file for, or {@code null} for none */
+    public TextureLibrary(AssetSource source, Synthesizer synthesizer) {
         this.source = source;
+        this.synthesizer = synthesizer;
     }
 
     /** The raw bytes of a file in the pack, e.g. {@code assets/minecraft/font/glyph_sizes.bin}. */
     public Optional<byte[]> file(String path) {
         return source.read(path);
+    }
+
+    /**
+     * {@link #file(String)} for a file that must not be bigger than {@code limit} bytes: a bigger one comes back as its
+     * first {@code limit + 1} bytes only (see {@link AssetSource#read(String, int)}), so it is never read whole.
+     */
+    public Optional<byte[]> file(String path, int limit) {
+        return source.read(path, limit);
     }
 
     /**
@@ -73,7 +102,7 @@ public final class TextureLibrary {
     private Optional<Texture> loadUncached(String location, int columns, int rows, int tile) {
         Optional<byte[]> bytes = source.read(pathOf(location));
         if (!bytes.isPresent()) {
-            return Optional.empty();
+            return synthesize(location, columns, rows);
         }
         try {
             ImageCodec.Pixels pixels = ImageCodec.decode(bytes.get(), 0, MAX_PIXELS);
@@ -102,6 +131,19 @@ public final class TextureLibrary {
             }
             return Optional.of(new Texture(w, h, pixels.argb()));
         } catch (IOException | RuntimeException e) {
+            return Optional.empty();
+        }
+    }
+
+    /** A whole texture (not a tile of a sheet) that the synthesizer can draw; a failure there is a missing texture. */
+    private Optional<Texture> synthesize(String location, int columns, int rows) {
+        if (synthesizer == null || columns != 1 || rows != 1) {
+            return Optional.empty();
+        }
+        try {
+            Optional<Texture> drawn = synthesizer.synthesize(location, this);
+            return drawn == null ? Optional.<Texture>empty() : drawn;
+        } catch (RuntimeException | LinkageError e) {
             return Optional.empty();
         }
     }
