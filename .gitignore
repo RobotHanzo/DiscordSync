@@ -24,3 +24,6 @@ runs/
 .env
 *.local
 hs_err_pid*
+
+# Python bytecode of scripts/ and its tests
+__pycache__/

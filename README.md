@@ -330,6 +330,21 @@ and prints the entry for a pack list: a JSON file `{"packs": [{"id", "name", "mi
 "sha256", "size", "notes"}]}`. Publish the list anywhere and point `assets.inventory-icons-list-url` at it to have
 DiscordSync recommend and install new revisions of your pack, raising `revision` for each upload.
 
+A pack may also say `"format": 2` (in the pack's `discordsync-pack.json` and in its list entry). That marks a *slim*
+pack, which leaves out the pictures DiscordSync can draw by itself and carries
+`assets/discordsync/recipes/inventory.tsv` (four tab-separated columns `registry`, `meta`, `nbtKey`, `spec`, `#` for
+comments) for the ones that need a recipe; `--omit`, `--recipes` and `--format` of the packaging script write such a pack.
+Versions up to 0.4.5 do not know formats and would show blank icons for what a slim pack leaves out, so they must
+not see it: list packs of format 2 or more in a second array, `"packs2": [...]`, next to `"packs"`, never in `"packs"`
+itself. Versions up to 0.4.5 read only `"packs"`; newer ones read both, take the highest revision they understand (a
+slim pack continues the revisions of the pack it slims down), and never offer a pack of a format they do not know.
+A server that already has a full pack keeps using it, and is told when a newer revision, slim or not, exists.
+The recipes file is limited to 4 MiB and 100,000 recipes (the real one is about 0.4 MB and 3,400), and a pack whose
+`"format"` is not a whole number from 1 up is refused. A format number says which pictures a pack leaves out, so
+whenever a pack leaves out something that an earlier build that already knows format 2 cannot draw (a new kind of
+recipe, a new model), publish it with the next format number (also in `"packs2"`), together with the code that can
+draw it, never as another format-2 pack.
+
 If an icon is still missing, check that the ZIP contains `assets/discordsync/textures/inventory/` at its
 root and matches the server's mod versions. Captured icons are keyed to item variants, so an uncaptured
 damage value or NBT combination may still show only its tooltip.
