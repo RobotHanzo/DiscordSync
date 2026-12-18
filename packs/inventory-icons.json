@@ -10,5 +10,18 @@
       "size": 76036297,
       "notes": "Adds the pictures of 998 GregTech machines the earlier revisions missed, such as the HV and higher energy, dynamo and muffler hatches, wireless hatches and many addon machines."
     }
+  ],
+  "packs2": [
+    {
+      "id": "gtnh-2.9.2",
+      "name": "GT New Horizons 2.9.2",
+      "minecraft": "1.7.10",
+      "revision": 5,
+      "url": "https://github.com/RobotHanzo/DiscordSync/releases/download/gtnh-icons-2.9.2-r5/inventory-icons.zip",
+      "sha256": "6a5c907395da6c15130c1df689c485caae4b861736a3c45568958618556ed668",
+      "size": 55347031,
+      "notes": "Slims the pack down: facades, microblocks and GregTech machines that the mod can now draw itself (from the model or a recipe) are no longer stored as pictures. Needs DiscordSync 0.4.6 or newer.",
+      "format": 2
+    }
   ]
 }
