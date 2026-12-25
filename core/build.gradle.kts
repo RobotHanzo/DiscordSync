@@ -36,7 +36,7 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("org.mockito:mockito-core:4.11.0")
-    testImplementation("org.mockito:mockito-junit-jupiter:4.11.0")
+    testImplementation("org.mockito:mockito-junit-jupiter:5.25.0")
     testImplementation("org.assertj:assertj-core:3.27.7")
     // Newer byte-buddy than Mockito 4 ships with, so it understands recent JDKs.
     testImplementation("net.bytebuddy:byte-buddy:1.18.17")
