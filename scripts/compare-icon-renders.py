@@ -22,6 +22,11 @@ bad_px <= --max-bad-pixels and alpha_err <= --max-alpha-error; --override change
        The default limit, 14, sits between the edges of the same silhouette drawn with and without antialiasing (up to
        12.6 in every real comparison of the pack) and the first real translucency mismatches (15.9 and more).
 
+The GTNH capture drew onto a clear background, which left the colour of a see-through pixel times its alpha where the
+item's renderer blended, and as it is where it did not (blocks drawn in the first render pass). With
+--premultiplied-capture the render is compared both ways and the closer one counts. A darkened picture is darker than
+the game shows it, so drawing it at run time also puts it right.
+
 A runtime directory that is really the captured pack (a typo) would make every entry byte-identical and so "perfect":
 when more than --max-identical-share (5 %) of the compared entries are byte-identical to their captured picture the run
 prints a warning, writes no omit.txt and exits with 1, unless --allow-identical is given.
@@ -216,7 +221,14 @@ def compare_arrays(captured, runtime, max_shift=1):
     }
 
 
-def evaluate_pair(captured_bytes, runtime_bytes, max_shift=1):
+def premultiply(picture):
+    """The colours of a picture times its alpha, as a capture of the client keeps them: it draws onto a clear
+    background, so a see through pixel comes out darkened by its own alpha."""
+    colours = (picture[..., :3].astype(np.uint16) * picture[..., 3:] + 127) // 255
+    return np.concatenate([colours.astype(np.uint8), picture[..., 3:]], axis=-1)
+
+
+def evaluate_pair(captured_bytes, runtime_bytes, max_shift=1, premultiplied=False):
     """compare_arrays for two PNG files; adds 'status': ok, error (a PNG that cannot be read) or size (not the same size),
     and 'identical': whether the two files are the same bytes (such a pair is not looked at, see compare())."""
     if captured_bytes == runtime_bytes:
@@ -231,6 +243,10 @@ def evaluate_pair(captured_bytes, runtime_bytes, max_shift=1):
     if captured.shape != runtime.shape:
         return {"status": "size"}
     result = compare_arrays(captured, runtime, max_shift)
+    if premultiplied:
+        darkened = compare_arrays(captured, premultiply(runtime), max_shift)
+        if darkened["cost"] < result["cost"]:
+            result = darkened
     result["status"] = "ok"
     result["identical"] = False
     return result
@@ -266,17 +282,19 @@ def parse_override(text, defaults=None):
 _worker = {}
 
 
-def _init_worker(captured, runtime, max_shift):
+def _init_worker(captured, runtime, max_shift, premultiplied):
     _worker["captured"] = Source(captured)
     _worker["runtime"] = Source(runtime)
     _worker["captured"].entries()
     _worker["runtime"].entries()
     _worker["shift"] = max_shift
+    _worker["premultiplied"] = premultiplied
 
 
 def _work(rel):
     try:
-        return rel, evaluate_pair(_worker["captured"].read(rel), _worker["runtime"].read(rel), _worker["shift"])
+        return rel, evaluate_pair(_worker["captured"].read(rel), _worker["runtime"].read(rel), _worker["shift"],
+                                  _worker["premultiplied"])
     except Exception:  # noqa: BLE001
         return rel, {"status": "error"}
 
@@ -348,13 +366,15 @@ def _decision(metrics, limits):
 def compare(captured, runtime, out_dir, max_error=DEFAULT_MAX_ERROR, min_iou=DEFAULT_MIN_IOU, max_shift=1, worst=96,
             borderline=48, sample=96, seed=1, jobs=1, limit=None, progress=None,
             max_bad_pixels=DEFAULT_MAX_BAD_PIXELS, overrides=None, max_alpha_error=DEFAULT_MAX_ALPHA_ERROR,
-            max_identical_share=None):
+            max_identical_share=None, premultiplied=False):
     """Runs the comparison and writes the results; returns a dict of totals (for the tests and the console).
     overrides: {decoded registry name: (max_error, min_iou, max_bad_pixels[, max_alpha_error])}; a value left out is the
     one of this run.
     max_identical_share: when more than this share of the compared entries is byte-identical to its captured picture
     (they are accepted without a look at the pixels, so a runtime directory that is really the captured pack would omit
-    everything) totals["identical_alert"] is set and no omit.txt is written (an old one is removed); None checks nothing."""
+    everything) totals["identical_alert"] is set and no omit.txt is written (an old one is removed); None checks nothing.
+    premultiplied: the captured pictures' colours are times their alpha (see premultiply), so the render's are compared
+    likewise. The render has the right colours of the two, so leaving such a picture out also puts it right."""
     defaults = (max_error, min_iou, max_bad_pixels, max_alpha_error)
     overrides = {registry: tuple(limits) + defaults[len(limits):] for registry, limits in (overrides or {}).items()}
     out_dir = Path(out_dir)
@@ -370,11 +390,12 @@ def compare(captured, runtime, out_dir, max_error=DEFAULT_MAX_ERROR, min_iou=DEF
         to_compare = [rel for rel in names if rel in runtime_entries]
 
         if jobs > 1 and len(to_compare) > 256:
-            pool = multiprocessing.Pool(jobs, _init_worker, (str(captured), str(runtime), max_shift))
+            pool = multiprocessing.Pool(jobs, _init_worker, (str(captured), str(runtime), max_shift, premultiplied))
             results = pool.imap(_work, to_compare, chunksize=64)
         else:
             pool = None
-            results = (( rel, evaluate_pair(captured_source.read(rel), runtime_source.read(rel), max_shift))
+            results = (( rel, evaluate_pair(captured_source.read(rel), runtime_source.read(rel), max_shift,
+                                             premultiplied))
                        for rel in to_compare)
 
         rng = random.Random(seed)
@@ -539,6 +560,9 @@ def build_parser():
     parser.add_argument("--override", action="append", default=[], metavar="REGISTRY=ERR[,IOU[,BAD[,ALPHA]]]",
                         help="other limits for one registry, e.g. gregtech:gt.blockmachines=0.5; a value left out is "
                         "the one of the run (repeatable)")
+    parser.add_argument("--premultiplied-capture", action="store_true",
+                        help="some captured pictures have their colours times their alpha, as the client keeps a see "
+                        "through pixel it blends onto a clear background: compare each render both ways")
     parser.add_argument("--allow-identical", action="store_true",
                         help="do not stop when many compared entries are byte-identical to the captured ones (they are "
                         "taken as perfect matches without looking at the pixels; that is the sign of a runtime directory "
@@ -583,7 +607,7 @@ def main(argv=None):
         totals = compare(args.captured, args.runtime, args.out, args.max_error, args.min_iou, args.max_shift,
                          args.worst, args.borderline, args.sample, args.seed, jobs, args.limit, progress,
                          args.max_bad_pixels, overrides, args.max_alpha_error,
-                         None if args.allow_identical else args.max_identical_share)
+                         None if args.allow_identical else args.max_identical_share, args.premultiplied_capture)
     except FileNotFoundError as e:
         parser.error("not found: %s" % e)
     print_report(totals, args.max_error, args.min_iou, args.out, max_bad_pixels=args.max_bad_pixels,

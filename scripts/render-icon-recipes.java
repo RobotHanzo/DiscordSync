@@ -31,11 +31,10 @@ import java.util.Optional;
  *      OUT MODS_DIR CLIENT_JAR RECIPES.tsv[,MORE.tsv]
  * </pre>
  *
- * {@code --lighting} overrides the face lighting of the recipes (default: GregTech's, see
- * {@code InventoryRecipes.TOP_RELATIVE_LIGHT}; {@code 1,1,1} is the plain view of {@code IsometricCube}, what the pictures were
- * before the lighting was measured). {@code --white} draws every cube and box with a white texture instead of its own
- * and with the plain lighting, which shows the lighting of the view (255, 204 and 153 on the top, left and right faces)
- * and so which face every pixel is on. Needs JDK 11 or newer.
+ * {@code --lighting} overrides the face lighting of the recipes (default: the game's, see
+ * {@code InventoryRecipes.TOP_RELATIVE_LIGHT}; {@code 1,1,1} is the plain view of {@code IsometricCube}). {@code --white}
+ * draws every cube and box with a white texture instead of its own and with the plain lighting, which shows the lighting
+ * of the view (255, 162 and 111 on the top, left and right faces) and so which face every pixel is on. Needs JDK 11 or newer.
  */
 public class RenderIconRecipes {
 

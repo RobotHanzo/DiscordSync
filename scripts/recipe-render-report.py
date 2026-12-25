@@ -88,10 +88,10 @@ def iou(c, r, level):
 
 
 def face_ids(white):
-    """1 top, 2 left, 3 right: the white render is 255, 204 and 153 on the three faces of the view."""
+    """1 top, 2 left, 3 right: the white render is 255, 162 and 111 on the three faces of the view."""
     ids = np.zeros(white.shape[:2], dtype=int)
     opaque = white[..., 3] == 255
-    for face, value in ((1, 255), (2, 204), (3, 153)):
+    for face, value in ((1, 255), (2, 162), (3, 111)):
         ids[opaque & (np.abs(white[..., 0] - value) < 1.5)] = face
     return ids
 

@@ -418,14 +418,14 @@ class PackagingTest(TempDirTestCase):
                          sorted([entry("mod:a", "1.png"), entry("mod:b", "0.png"), entry("mod:c", "7.png")]))
         with zipfile.ZipFile(out) as z:
             self.assertEqual(json.loads(z.read("discordsync-pack.json")),
-                             {"id": "p", "name": "P", "revision": 5, "format": 2})
+                             {"id": "p", "name": "P", "revision": 5, "format": pack.MAX_FORMAT})
             recipes = z.read(pack.RECIPES_ENTRY).decode("utf-8")
         self.assertEqual(pack.validate_recipes(recipes), 0, "without --recipes the file is a comment only placeholder")
         self.assertIn("Before: 5 icons", stdout)
         self.assertIn("After:  3 icons", stdout)
         self.assertIn("Omitted 2 icons", stdout)
         listed = printed_entry(stdout)
-        self.assertEqual(listed["format"], 2)
+        self.assertEqual(listed["format"], pack.MAX_FORMAT)
         self.assertIn('"packs2"', stdout)
         self.assertIn("NOT", stdout)
 
@@ -442,7 +442,7 @@ class PackagingTest(TempDirTestCase):
         self.assertEqual(code, 0)
         with zipfile.ZipFile(out) as z:
             self.assertEqual(z.read(pack.RECIPES_ENTRY).decode("utf-8"), text)
-            self.assertEqual(json.loads(z.read("discordsync-pack.json"))["format"], 2)
+            self.assertEqual(json.loads(z.read("discordsync-pack.json"))["format"], pack.MAX_FORMAT)
         self.assertEqual(len([n for n in self.names(out) if n.startswith(PREFIX)]), 5, "nothing omitted")
         self.assertIn("Recipes: 2 stored / 0 skipped", stdout)
 
@@ -712,6 +712,26 @@ class MetricsTest(unittest.TestCase):
             m = cmp.compare_arrays(captured, runtime, max_shift=0)
             self.assertAlmostEqual(m["alpha_err"], 255 - runtime_alpha, places=3)
             self.assertFalse(cmp.accepted({"status": "ok", **m}, cmp.DEFAULT_MAX_ERROR, cmp.DEFAULT_MIN_IOU), runtime_alpha)
+
+    def test_a_capture_that_darkened_its_see_through_pixels_is_compared_the_same_way(self):
+        render = np.zeros((64, 64, 4), dtype=np.uint8)
+        render[10:40, 10:40] = (162, 95, 99, 140)
+        render[40:50, 10:40] = (90, 90, 90, 255)
+        captured = render.copy()
+        captured[10:40, 10:40, :3] = (89, 52, 54)  # times 140 / 255
+
+        files = png(captured), png(render)
+        self.assertFalse(cmp.accepted(cmp.evaluate_pair(*files), cmp.DEFAULT_MAX_ERROR, cmp.DEFAULT_MIN_IOU))
+        metrics = cmp.evaluate_pair(*files, premultiplied=True)
+        self.assertEqual((metrics["err"], metrics["bad_px"], metrics["alpha_err"]), (0.0, 0, 0.0))
+
+        # A renderer that did not blend left the colours as they are: the same option accepts that too.
+        metrics = cmp.evaluate_pair(png(render), png(np.array(render)[:]), premultiplied=True)
+        self.assertEqual((metrics["err"], metrics["bad_px"]), (0.0, 0))
+        straight = render.copy()
+        straight[45, 20] = (90, 90, 91, 255)
+        metrics = cmp.evaluate_pair(png(render), png(straight), premultiplied=True)
+        self.assertLess(metrics["err"], 0.1)
 
     def test_antialiased_silhouette_edges_are_within_the_default_alpha_error(self):
         captured = textured(1)  # a hard edged box, 48 x 48

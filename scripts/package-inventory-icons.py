@@ -6,9 +6,9 @@ upload of the same pack, then add the entry this script prints to packs/inventor
 
 A SLIM pack leaves out the pictures that DiscordSync can draw at run time (--omit lists them, scripts/compare-icon-renders.py
 writes that list) and may carry the recipes for the ones that need more than the item's own data (--recipes). Such a pack
-has --format 2 (the default as soon as --omit or --recipes is used): DiscordSync 0.4.5 and older know nothing of pack
-formats and would show blank icons for what it leaves out, so
-  * the pack says "format": 2 in discordsync-pack.json and in the list entry this script prints,
+says which format it needs: the newest this script knows (3) unless --format says otherwise, because what may be left
+out is worked out against the current renderer. An older DiscordSync would show blank icons for what it leaves out, so
+  * the pack says its "format" in discordsync-pack.json and in the list entry this script prints,
   * the pack always carries assets/discordsync/recipes/inventory.tsv (a comment-only file when no --recipes is given),
     which those versions refuse to install, and
   * the list entry belongs in the "packs2" array of packs/inventory-icons.json, never in "packs", the only array those
@@ -41,7 +41,7 @@ METADATA = "discordsync-pack.json"
 RECIPES_ENTRY = "assets/discordsync/recipes/inventory.tsv"
 SAFE_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 # The newest pack format this script knows how to write; DiscordSync's InventoryIconPack.SUPPORTED_FORMAT must match.
-MAX_FORMAT = 2
+MAX_FORMAT = 3
 RECIPE_KEY = re.compile(r"[A-Za-z0-9_-]*")
 PLACEHOLDER_RECIPES = (
     "# DiscordSync icon recipes: registry<TAB>meta<TAB>nbtKey<TAB>spec (spec starts with cube;, sprite; or box;)\n"
@@ -356,7 +356,8 @@ def build_parser():
                         help="pack the --recipes file even when it has lines DiscordSync would skip (they are listed "
                         "as a warning); without this such a file is an error")
     parser.add_argument("--format", type=int, help="the pack format: 1 captured PNGs only (every DiscordSync), 2 slim "
-                        "(needs DiscordSync with run time drawing). Default 2 with --omit or --recipes, else 1")
+                        "(needs DiscordSync with run time drawing), 3 slim with the chest, round microblock and other newer models "
+                        "left out too. Default %d with --omit or --recipes, else 1" % MAX_FORMAT)
     return parser
 
 
@@ -396,11 +397,11 @@ def main(argv=None):
             parser.error("--revision must be 1 or more")
 
     slim = args.omit is not None or args.recipes is not None
-    pack_format = args.format if args.format is not None else (2 if slim else 1)
+    pack_format = args.format if args.format is not None else (MAX_FORMAT if slim else 1)
     if not 1 <= pack_format <= MAX_FORMAT:
         parser.error("--format must be between 1 and %d" % MAX_FORMAT)
     if slim and pack_format < 2:
-        parser.error("--omit and --recipes make a slim pack, which needs --format 2: a format 1 pack goes to every "
+        parser.error("--omit and --recipes make a slim pack, which needs --format 2 or newer: a format 1 pack goes to every "
                      "DiscordSync version, and the old ones cannot draw what it leaves out")
     if pack_format > 1 and args.id is None:
         parser.error("a pack of format %d must say which pack it is: give --id, --name and --revision" % pack_format)
