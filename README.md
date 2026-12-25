@@ -178,7 +178,11 @@ A player holding something types `[item]` anywhere in a chat line (the token is 
     of a block, every layer and tint of a multi-layer item is exactly what a client would draw. Where a mod keeps its
     textures in a helper of its own the icon code is read directly: **GregTech** (and GT++ and BartWorks, which build
     on its items) material icons with their color and overlay, and **Tinkers' Construct** tools, drawn from their parts
-    (handle, head, accessory) in the material of each. **GregTech machines** (and everything else that is a meta
+    (handle, head, accessory) in the material of each. **EnderStorage** Ender Chests, Ender Tanks and Ender Pouches,
+    which the client draws with its own renderer, are drawn from the mod's textures with their three dye colors and the
+    owner's mark of a personal one (what a tank holds is not shown). **Chisel** blocks take their textures from Chisel's
+    block registration code. **Facades** (BuildCraft, Applied Energistics 2) and **microblocks** (ForgeMultipart,
+    ExtraUtilities) are drawn in their shape with the textures of the block they are made of. **GregTech machines** (and everything else that is a meta
     value of its machine block: hatches, buses, generators, multiblock controllers) are the exception: a server drops
     the overlay textures of a machine's front and sides, so their icons come from the
     [captured inventory icon pack](#missing-modded-item-icons) and are drawn as a plain casing without it. A mod id
@@ -186,7 +190,7 @@ A player holding something types `[item]` anywhere in a chat line (the token is 
     `tinker`) or from it only in capitals does not matter. What cannot be worked out is shown without an icon, and the
     tooltip is still drawn. That is the case for items whose mod only creates their textures when a client starts
     (BuildCraft and Logistics pipes, for one) and for a few that draw from client-only registries (Applied Energistics 2
-    slabs, Forestry crates, Chisel blocks, armor models); each such class is mentioned once in the log.
+    slabs, Forestry crates, armor models); each such class is mentioned once in the log.
   * **Tooltip lines** the mod adds (tool stats, energy, hints) are included. A server cannot normally run that code:
     mods mark it client-only and the game deletes it. DiscordSync rebuilds the item's classes from the mod's jar and
     asks them for the lines. A server has no keyboard, so shift and control count as not held (the compact tooltip a
@@ -209,7 +213,8 @@ for installation.
 
 > **1.7.10 note:** the game does not give a dedicated server item icons or tooltips, so DiscordSync rebuilds them
 > from item names, damage values and the vanilla naming rules (see `ItemIcons` / `ItemTooltips`). Vanilla items are
-> covered; blocks the game draws with special renderers (chests, anvils) have a tooltip but no icon.
+> covered, chests and anvils included; a few things the game draws with models of its own, such as beds, have a
+> tooltip but no icon.
 
 ### NEI links
 
@@ -330,10 +335,14 @@ and prints the entry for a pack list: a JSON file `{"packs": [{"id", "name", "mi
 "sha256", "size", "notes"}]}`. Publish the list anywhere and point `assets.inventory-icons-list-url` at it to have
 DiscordSync recommend and install new revisions of your pack, raising `revision` for each upload.
 
-A pack may also say `"format": 2` (in the pack's `discordsync-pack.json` and in its list entry). That marks a *slim*
-pack, which leaves out the pictures DiscordSync can draw by itself and carries
+A pack may also say `"format": 2` or `3` (in the pack's `discordsync-pack.json` and in its list entry). That marks a
+*slim* pack, which leaves out the pictures DiscordSync can draw by itself and carries
 `assets/discordsync/recipes/inventory.tsv` (four tab-separated columns `registry`, `meta`, `nbtKey`, `spec`, `#` for
 comments) for the ones that need a recipe; `--omit`, `--recipes` and `--format` of the packaging script write such a pack.
+Format 3 (the script's default for a slim pack) may leave out more than format 2: what takes a model added since, such
+as chests or round microblocks. A format 3 pack keeps only the pictures that cannot be drawn to match the game, so its
+picture of exactly an item (the same damage value and data) is shown instead of one drawn from textures. With a format 1
+or 2 pack the drawing comes first.
 Versions up to 0.4.5 do not know formats and would show blank icons for what a slim pack leaves out, so they must
 not see it: list packs of format 2 or more in a second array, `"packs2": [...]`, next to `"packs"`, never in `"packs"`
 itself. Versions up to 0.4.5 read only `"packs"`; newer ones read both, take the highest revision they understand (a
@@ -341,9 +350,9 @@ slim pack continues the revisions of the pack it slims down), and never offer a 
 A server that already has a full pack keeps using it, and is told when a newer revision, slim or not, exists.
 The recipes file is limited to 4 MiB and 100,000 recipes (the real one is about 0.4 MB and 3,400), and a pack whose
 `"format"` is not a whole number from 1 up is refused. A format number says which pictures a pack leaves out, so
-whenever a pack leaves out something that an earlier build that already knows format 2 cannot draw (a new kind of
+whenever a pack leaves out something that an earlier build that already knows its format cannot draw (a new kind of
 recipe, a new model), publish it with the next format number (also in `"packs2"`), together with the code that can
-draw it, never as another format-2 pack.
+draw it, never under an old format number.
 
 If an icon is still missing, check that the ZIP contains `assets/discordsync/textures/inventory/` at its
 root and matches the server's mod versions. Captured icons are keyed to item variants, so an uncaptured
