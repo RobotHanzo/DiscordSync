@@ -25,8 +25,8 @@ class IsometricCubeTest {
         Canvas canvas = cube(1.0);
 
         assertThat(canvas.pixel(32, 16)).as("top, fully lit").isEqualTo(0xFFFF0000);
-        assertThat(canvas.pixel(16, 40)).as("left side, 80 %").isEqualTo(0xFF00CC00);
-        assertThat(canvas.pixel(48, 40)).as("right side, 60 %").isEqualTo(0xFF000099);
+        assertThat(canvas.pixel(16, 40)).as("left side, 63.7 %").isEqualTo(0xFF00A200);
+        assertThat(canvas.pixel(48, 40)).as("right side, 43.5 %").isEqualTo(0xFF00006F);
     }
 
     @Test

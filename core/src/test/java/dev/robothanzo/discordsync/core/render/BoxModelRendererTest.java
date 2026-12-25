@@ -172,8 +172,8 @@ class BoxModelRendererTest {
             .texture(BoxModelRenderer.SOUTH, solid(GREEN)).texture(BoxModelRenderer.EAST, solid(BLUE)));
 
         assertThat(canvas.pixel(32, 16)).as("top, fully lit").isEqualTo(0xFFFF0000);
-        assertThat(canvas.pixel(16, 40)).as("left side, 80 %").isEqualTo(0xFF00CC00);
-        assertThat(canvas.pixel(48, 40)).as("right side, 60 %").isEqualTo(0xFF000099);
+        assertThat(canvas.pixel(16, 40)).as("left side, 63.7 %").isEqualTo(0xFF00A200);
+        assertThat(canvas.pixel(48, 40)).as("right side, 43.5 %").isEqualTo(0xFF00006F);
         assertThat(canvas.pixel(0, 0)).isZero();
     }
 
@@ -226,13 +226,13 @@ class BoxModelRendererTest {
     @Test
     void theSouthFaceRunsWestToEastAndTopToBottom() {
         assertQuadrants(BoxModelRenderer.SOUTH, corners(new double[] {0.1, 0.9, 1}, new double[] {0.9, 0.9, 1},
-            new double[] {0.1, 0.1, 1}, new double[] {0.9, 0.1, 1}), 0.8);
+            new double[] {0.1, 0.1, 1}, new double[] {0.9, 0.1, 1}), IsometricCube.LEFT_LIGHT);
     }
 
     @Test
     void theEastFaceRunsSouthToNorthAndTopToBottom() {
         assertQuadrants(BoxModelRenderer.EAST, corners(new double[] {1, 0.9, 0.9}, new double[] {1, 0.9, 0.1},
-            new double[] {1, 0.1, 0.9}, new double[] {1, 0.1, 0.1}), 0.6);
+            new double[] {1, 0.1, 0.9}, new double[] {1, 0.1, 0.1}), IsometricCube.RIGHT_LIGHT);
     }
 
     @Test
@@ -245,19 +245,19 @@ class BoxModelRendererTest {
     void theNorthFaceRunsEastToWestSeenFromInside() {
         // Seen from outside (from the north) east is on the left; this face is only visible from inside.
         assertQuadrants(BoxModelRenderer.NORTH, corners(new double[] {0.9, 0.9, 0}, new double[] {0.1, 0.9, 0},
-            new double[] {0.9, 0.1, 0}, new double[] {0.1, 0.1, 0}), 0.8);
+            new double[] {0.9, 0.1, 0}, new double[] {0.1, 0.1, 0}), 0.7459);
     }
 
     @Test
     void theWestFaceRunsNorthToSouthSeenFromInside() {
         assertQuadrants(BoxModelRenderer.WEST, corners(new double[] {0, 0.9, 0.1}, new double[] {0, 0.9, 0.9},
-            new double[] {0, 0.1, 0.1}, new double[] {0, 0.1, 0.9}), 0.6);
+            new double[] {0, 0.1, 0.1}, new double[] {0, 0.1, 0.9}), 0.7216);
     }
 
     @Test
     void theBottomRunsWestToEastAndNorthToSouthSeenFromInside() {
         assertQuadrants(BoxModelRenderer.DOWN, corners(new double[] {0.1, 0, 0.1}, new double[] {0.9, 0, 0.1},
-            new double[] {0.1, 0, 0.9}, new double[] {0.9, 0, 0.9}), 0.5);
+            new double[] {0.1, 0, 0.9}, new double[] {0.9, 0, 0.9}), 0.4);
     }
 
     // ------------------------------------------------------------------ cropping of partial boxes
@@ -282,8 +282,8 @@ class BoxModelRendererTest {
         assertThat(at(west, 0.4, 1, 0.5)).isEqualTo(RED);
         assertThat(at(east, 0.6, 1, 0.5)).as("top of the east half: the right half of the texture").isEqualTo(BLUE);
         assertThat(at(east, 0.9, 1, 0.5)).isEqualTo(BLUE);
-        assertThat(at(west, 0.4, 0.5, 1)).isEqualTo(Canvas.shade(RED, 0.8));
-        assertThat(at(east, 0.6, 0.5, 1)).isEqualTo(Canvas.shade(BLUE, 0.8));
+        assertThat(at(west, 0.4, 0.5, 1)).isEqualTo(Canvas.shade(RED, IsometricCube.LEFT_LIGHT));
+        assertThat(at(east, 0.6, 0.5, 1)).isEqualTo(Canvas.shade(BLUE, IsometricCube.LEFT_LIGHT));
     }
 
     @Test
@@ -299,8 +299,8 @@ class BoxModelRendererTest {
         Canvas canvas = draw(box(0, 0, 0, 1, 0.5, 1).texture(BoxModelRenderer.SOUTH, texture));
 
         assertThat(at(canvas, 0.5, 0.45, 1)).as("a half-high block shows the lower half of the texture")
-            .isEqualTo(Canvas.shade(BLUE, 0.8));
-        assertThat(at(canvas, 0.5, 0.05, 1)).isEqualTo(Canvas.shade(BLUE, 0.8));
+            .isEqualTo(Canvas.shade(BLUE, IsometricCube.LEFT_LIGHT));
+        assertThat(at(canvas, 0.5, 0.05, 1)).isEqualTo(Canvas.shade(BLUE, IsometricCube.LEFT_LIGHT));
     }
 
     @Test
@@ -324,18 +324,18 @@ class BoxModelRendererTest {
         Canvas canvas = draw(box(0, 0, 0.875, 1, 1, 1).texture(BoxModelRenderer.UP, solid(RED))
             .texture(BoxModelRenderer.SOUTH, solid(GREEN)).texture(BoxModelRenderer.EAST, solid(BLUE)));
 
-        assertThat(canvas.pixel(16, 40)).as("the big face is the left one").isEqualTo(0xFF00CC00);
-        assertThat(canvas.pixel(30, 40)).as("and spans the left half of the cube").isEqualTo(0xFF00CC00);
+        assertThat(canvas.pixel(16, 40)).as("the big face is the left one").isEqualTo(0xFF00A200);
+        assertThat(canvas.pixel(30, 40)).as("and spans the left half of the cube").isEqualTo(0xFF00A200);
         assertThat(canvas.pixel(48, 40)).as("nothing where the east face of a full block would be").isZero();
         assertThat(canvas.pixel(32, 16)).as("nothing where the top of a full block would be").isZero();
         // The strips run along the front edges: the top of the panel, and its end at the east.
         assertThat(at(canvas, 0.5, 1, 0.94)).as("thin top strip").isEqualTo(RED);
-        assertThat(at(canvas, 1, 0.5, 0.94)).as("thin end strip on the right").isEqualTo(0xFF000099);
+        assertThat(at(canvas, 1, 0.5, 0.94)).as("thin end strip on the right").isEqualTo(0xFF00006F);
         assertThat(at(canvas, 0.5, 1, 0.5)).as("above the panel's missing body").isZero();
         // The panel is a bit more than an eighth of the cube thick: the strip is narrower than the big face by far.
         int stripWidth = 0;
         for (int x = 0; x < SIZE; x++) {
-            if (canvas.pixel(x, 30) == 0xFF000099) {
+            if (canvas.pixel(x, 30) == 0xFF00006F) {
                 stripWidth++;
             }
         }
@@ -362,8 +362,8 @@ class BoxModelRendererTest {
         // A viewer's ray runs one block east for every block it goes north, so the point (0.2, 0.3, 0.5) of the block
         // behind is seen through the panel at x = 0.7, the transparent half.
         assertThat(at(canvas, 0.2, 0.3, 0.5)).as("through the clear half the block behind shows")
-            .isEqualTo(Canvas.shade(BLUE, 0.8));
-        assertThat(at(canvas, 0.2, 0.3, 1)).as("the opaque half hides it").isEqualTo(Canvas.shade(RED, 0.8));
+            .isEqualTo(Canvas.shade(BLUE, IsometricCube.LEFT_LIGHT));
+        assertThat(at(canvas, 0.2, 0.3, 1)).as("the opaque half hides it").isEqualTo(Canvas.shade(RED, IsometricCube.LEFT_LIGHT));
         assertThat(opaquePixels(draw(front))).as("without the block behind the clear half is empty").isGreaterThan(0);
         assertThat(at(draw(front), 0.7, 0.5, 1)).isZero();
     }
@@ -374,7 +374,7 @@ class BoxModelRendererTest {
         BoxModelRenderer.Part far = solidBox(0, 0, 0, 1, 1, 0.4, BLUE);
 
         assertThat(differences(draw(near, far), draw(far, near))).isZero();
-        assertThat(at(draw(near, far), 0.5, 0.5, 1)).isEqualTo(Canvas.shade(RED, 0.8));
+        assertThat(at(draw(near, far), 0.5, 0.5, 1)).isEqualTo(Canvas.shade(RED, IsometricCube.LEFT_LIGHT));
     }
 
     @Test
@@ -384,9 +384,9 @@ class BoxModelRendererTest {
 
         Canvas canvas = draw(front, behind);
 
-        assertThat(at(canvas, 0.5, 0.5, 1)).isEqualTo(Canvas.shade(RED, 0.8));
-        assertThat(at(canvas, 1, 0.5, 0.75)).isEqualTo(Canvas.shade(RED, 0.6));
-        assertThat(at(canvas, 1, 0.5, 0.25)).isEqualTo(Canvas.shade(BLUE, 0.6));
+        assertThat(at(canvas, 0.5, 0.5, 1)).isEqualTo(Canvas.shade(RED, IsometricCube.LEFT_LIGHT));
+        assertThat(at(canvas, 1, 0.5, 0.75)).isEqualTo(Canvas.shade(RED, IsometricCube.RIGHT_LIGHT));
+        assertThat(at(canvas, 1, 0.5, 0.25)).isEqualTo(Canvas.shade(BLUE, IsometricCube.RIGHT_LIGHT));
     }
 
     /** A hollow square frame in the XY plane (thin in Z), made of four boxes around a hole. */
@@ -407,8 +407,8 @@ class BoxModelRendererTest {
     void aThinHollowFrameShowsTheBackgroundThroughItsHole() {
         Canvas canvas = draw(hollowFrame(0.25, 0.875, 1.0));
 
-        assertThat(at(canvas, 0.1, 0.5, 1)).as("the west bar, seen from the south").isEqualTo(Canvas.shade(YELLOW, 0.8));
-        assertThat(at(canvas, 0.5, 0.1, 1)).as("the bottom bar").isEqualTo(Canvas.shade(YELLOW, 0.8));
+        assertThat(at(canvas, 0.1, 0.5, 1)).as("the west bar, seen from the south").isEqualTo(Canvas.shade(YELLOW, IsometricCube.LEFT_LIGHT));
+        assertThat(at(canvas, 0.5, 0.1, 1)).as("the bottom bar").isEqualTo(Canvas.shade(YELLOW, IsometricCube.LEFT_LIGHT));
         assertThat(at(canvas, 0.5, 0.5, 1)).as("the middle of the hole is clear: nothing behind").isZero();
         Canvas solidPanel = draw(solidBox(0, 0, 0.875, 1, 1, 1, YELLOW));
         assertThat(opaquePixels(canvas)).as("the hole costs a good part of the pixels")
@@ -422,7 +422,7 @@ class BoxModelRendererTest {
         // Looking through the hole from the viewer's side one sees the inner face of the west bar (it faces east) and the
         // top of the bottom bar (it faces up) rather than the background.
         assertThat(at(canvas, 0.25, 0.5, 0.75)).as("inner east-facing face of the west bar")
-            .isEqualTo(Canvas.shade(YELLOW, 0.6));
+            .isEqualTo(Canvas.shade(YELLOW, IsometricCube.RIGHT_LIGHT));
         assertThat(at(canvas, 0.4, 0.25, 0.75)).as("inner top face of the bottom bar")
             .isEqualTo(Canvas.shade(YELLOW, 1.0));
         assertThat(at(canvas, 0.6, 0.6, 1)).as("a ray through the hole that leaves by the far side").isNotZero();
@@ -438,7 +438,7 @@ class BoxModelRendererTest {
         BoxModelRenderer.draw(canvas, SIZE, parts);
 
         assertThat(at(canvas, 0.35, 0.4, 0.7)).as("the pane's south face is seen through the hole")
-            .isEqualTo(Canvas.shade(BLUE, 0.8));
+            .isEqualTo(Canvas.shade(BLUE, IsometricCube.LEFT_LIGHT));
     }
 
     @Test
@@ -460,7 +460,7 @@ class BoxModelRendererTest {
         BoxModelRenderer.Part front = box(0, 0, 0.5, 1, 1, 1).texture(BoxModelRenderer.SOUTH, nearlyClear);
         BoxModelRenderer.Part behind = box(0, 0, 0, 1, 1, 0.5).texture(BoxModelRenderer.SOUTH, solid(BLUE));
 
-        assertThat(at(draw(front, behind), 0.8, 0.7, 1)).isEqualTo(Canvas.shade(BLUE, 0.8));
+        assertThat(at(draw(front, behind), 0.8, 0.7, 1)).isEqualTo(Canvas.shade(BLUE, IsometricCube.LEFT_LIGHT));
         assertThat(opaquePixels(draw(front))).as("alone it is not drawn at all").isZero();
     }
 
@@ -529,9 +529,9 @@ class BoxModelRendererTest {
 
         Canvas canvas = draw(1.1, -0.3, -0.35, -0.7, panel);
 
-        assertThat(at(canvas, 0.5, 0.5, 1, 1.1, -0.3, -0.35, -0.7)).isEqualTo(Canvas.shade(GREEN, 0.8));
+        assertThat(at(canvas, 0.5, 0.5, 1, 1.1, -0.3, -0.35, -0.7)).isEqualTo(Canvas.shade(GREEN, IsometricCube.LEFT_LIGHT));
         assertThat(at(canvas, 0.5, 1, 0.95, 1.1, -0.3, -0.35, -0.7)).isEqualTo(RED);
-        assertThat(at(canvas, 1, 0.5, 0.95, 1.1, -0.3, -0.35, -0.7)).isEqualTo(Canvas.shade(BLUE, 0.6));
+        assertThat(at(canvas, 1, 0.5, 0.95, 1.1, -0.3, -0.35, -0.7)).isEqualTo(Canvas.shade(BLUE, IsometricCube.RIGHT_LIGHT));
         int[] box = bounds(canvas);
         // The panel's big face sits on the left part of the slot, like the captured facade pictures.
         double[] leftmost = BoxModelRenderer.project(0, 0.5, 1, 1.1, -0.3, -0.35, -0.7);

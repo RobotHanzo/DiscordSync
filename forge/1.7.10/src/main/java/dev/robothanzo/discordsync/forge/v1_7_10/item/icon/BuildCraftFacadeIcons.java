@@ -194,6 +194,12 @@ final class BuildCraftFacadeIcons {
             return modIcons ? host(GregTechBlockIcons.base(block, Math.max(0, meta), textures)) : null;
         }
         if (spec == null && !vanilla && modIcons) {
+            spec = ChiselIcons.block(block, registry, meta, textures);
+        }
+        if (spec == null && !vanilla && modIcons) {
+            spec = RailcraftIcons.sheet(registry, meta, textures);
+        }
+        if (spec == null && !vanilla && modIcons) {
             // What BuildCraft asks the block is getIcon(side, meta) and getRenderColor(meta), which is what a replay gives;
             // the item's own look (a machine's front, an ore's overlay) is not what the facade shows.
             spec = IconReplay.block(block, meta, true, ModTextures.homes(namespace), textures);
@@ -206,7 +212,7 @@ final class BuildCraftFacadeIcons {
             // An ItemStack cannot hold a negative damage; the block gets the signed metadata all the same.
             spec = ItemIcons.block(block, new ItemStack(item, 1, Math.max(0, meta)), registry, meta, textures, modIcons);
         }
-        return host(spec);
+        return host(!vanilla && modIcons ? ColoredBlockIcons.borrowed(block, meta, spec) : spec);
     }
 
     /** The host of a block icon: a cube gives its three faces, a flat picture is the same on every side. */

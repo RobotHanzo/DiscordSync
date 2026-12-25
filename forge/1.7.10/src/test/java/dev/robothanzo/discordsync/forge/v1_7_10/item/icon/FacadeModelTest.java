@@ -203,91 +203,16 @@ class FacadeModelTest {
     // ------------------------------------------------------------------ lighting and tints
 
     @Test
-    void theFacadeLightsItsSidesLikeTheGuiDoesNotLikeAWorld() {
-        Box panel = FacadeModel.of(host(), false, false).boxes().get(0);
-
-        assertThat(panel.layers(Face.UP).get(0).tint()).as("a white top lit by 1.32 is clamped back to white").isLessThan(0);
-        // south: 0.6366 where the core draws 0.8, east: 0.4347 where it draws 0.6
-        int south = panel.layers(Face.SOUTH).get(0).tint();
-        int east = panel.layers(Face.EAST).get(0).tint();
-        assertThat(south >> 16 & 0xFF).isBetween(202, 204);
-        assertThat(south >> 16 & 0xFF).isEqualTo(south >> 8 & 0xFF).isEqualTo(south & 0xFF);
-        assertThat(east >> 16 & 0xFF).isBetween(184, 186);
-    }
-
-    @Test
-    void aHostTintIsLitUpOnTheTopAndDarkenedOnTheSides() {
-        List<Layer> tinted = Collections.singletonList(Layer.tinted(0x80A0FF, "t:blocks/tinted"));
-        Box panel = FacadeModel.of(FacadeModel.Host.uniform(tinted), false, false).boxes().get(0);
-
-        // 1.32 on each channel, at most 255: 0x80 -> 0xA9, 0xA0 -> 0xD3, 0xFF stays
-        assertThat(panel.layers(Face.UP).get(0).tint()).isEqualTo(0xA9D3FF);
-        int south = panel.layers(Face.SOUTH).get(0).tint();
-        assertThat(south >> 16 & 0xFF).isBetween(0x80 * 795 / 1000 - 1, 0x80 * 797 / 1000 + 1);
-        assertThat(south & 0xFF).isBetween(0xFF * 795 / 1000 - 1, 0xFF * 797 / 1000 + 1);
-        assertThat(name(panel.layers(Face.SOUTH).get(0))).isEqualTo("t:blocks/tinted");
-    }
-
-    /** The brightness a layer ends up with on a side: the tint's channel, times what the core's renderer multiplies. */
-    private static double drawn(Layer layer, int shift, double core) {
-        int tint = layer.tint();
-        return (tint < 0 ? 255 : tint >> shift & 0xFF) / 255.0 * core;
-    }
-
-    @Test
-    void aDarkTintedTopIsBrighterThanTheCoreDrawsItAsInTheGame() {
-        // leaf green 0x48B518 is dark on the red and blue channels: the game lights the top by 1.32 on all of them
-        List<Layer> leaves = Collections.singletonList(Layer.tinted(0x48B518, "t:blocks/leaves"));
-        Box panel = FacadeModel.of(FacadeModel.Host.uniform(leaves), false, false).boxes().get(0);
-        Layer top = panel.layers(Face.UP).get(0);
-        Layer south = panel.layers(Face.SOUTH).get(0);
-
-        assertThat(top.tint()).isEqualTo((int) Math.round(0x48 * 1.32) << 16 | (int) Math.round(0xB5 * 1.32) << 8
-            | (int) Math.round(0x18 * 1.32));
-        for (int shift : new int[] {16, 8, 0}) {
-            // what the real facade shows: top / south = 1.32 / 0.6366 = 2.07 on a channel the clamp does not touch
-            double ratio = drawn(top, shift, FacadeModel.CORE_TOP) / drawn(south, shift, FacadeModel.CORE_SOUTH);
-            assertThat(ratio).as("top over south, channel at shift " + shift).isBetween(2.04, 2.12);
-        }
-    }
-
-    @Test
-    void aTopThatTheLightingWouldPushPastWhiteIsClampedPerChannel() {
-        List<Layer> bright = FacadeModel.shade(Collections.singletonList(Layer.tinted(0xF0A040, "t:blocks/b")),
-            FacadeModel.LIGHT_TOP, FacadeModel.CORE_TOP);
-
-        // 0xF0 and 0xA0 * 1.32 would be 316 and 211: the first is clamped, the second is not
-        assertThat(bright.get(0).tint()).isEqualTo(0xFF << 16 | 0xD3 << 8 | 0x54);
-    }
-
-    @Test
-    void anUntintedTopStaysUntinted() {
-        List<Layer> plain = layers("plain");
-
-        assertThat(FacadeModel.shade(plain, FacadeModel.LIGHT_TOP, FacadeModel.CORE_TOP).get(0)).isSameAs(plain.get(0));
-        // and on the sides, where the light is below the core's, white becomes the grey the game shows
-        assertThat(FacadeModel.shade(plain, FacadeModel.LIGHT_SOUTH, FacadeModel.CORE_SOUTH).get(0).tint())
-            .isBetween(0xCACACA, 0xCCCCCC);
-    }
-
-    @Test
-    void aFlatTintedLayerIsShadedAndOnlyARealTileOfASheetIsNot() {
-        // GregTech's icon sets are ordinary (tinted) layers; only a Layer.tile is a cut out of a sheet
-        Layer metal = Layer.tinted(0x373737, "gt:blocks/materialicons/METALLIC/frameGt");
-        Layer sheetTile = Layer.tile(4, 4, 5, "t:blocks/sheet");
-
-        List<Layer> shaded = FacadeModel.shade(Arrays.asList(metal, sheetTile), FacadeModel.LIGHT_TOP, FacadeModel.CORE_TOP);
-
-        assertThat(shaded.get(0).tint()).isEqualTo(0x49 << 16 | 0x49 << 8 | 0x49);
-        assertThat(shaded.get(1)).isSameAs(sheetTile);
-    }
-
-    @Test
-    void aTileOfATextureSheetIsLeftAlone() {
+    void theHostLayersArePassedOnAsTheyAreBecauseTheCoreLightsThem() {
+        List<Layer> tinted = Collections.singletonList(Layer.tinted(0x48B518, "t:blocks/leaves"));
         Layer tile = Layer.tile(2, 2, 3, "t:blocks/sheet");
-        Box panel = FacadeModel.of(FacadeModel.Host.uniform(Collections.singletonList(tile)), false, false).boxes().get(0);
+        for (List<Layer> host : Arrays.asList(layers("plain"), tinted, Collections.singletonList(tile))) {
+            Box panel = FacadeModel.of(FacadeModel.Host.uniform(host), false, false).boxes().get(0);
 
-        assertThat(panel.layers(Face.SOUTH).get(0)).isSameAs(tile);
+            for (Face face : new Face[] {Face.UP, Face.SOUTH, Face.EAST}) {
+                assertThat(panel.layers(face)).isEqualTo(host);
+            }
+        }
     }
 
     // ------------------------------------------------------------------ drawn

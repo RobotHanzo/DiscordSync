@@ -39,10 +39,7 @@ import java.util.List;
  * would reveal if they were drawn, so they are left out. That also means a host needs only the pictures of the three
  * sides an inventory cube shows.
  *
- * <p><b>Lighting.</b> A custom item renderer is lit by the GUI's two lights, which multiply the three visible sides'
- * colour by {@code 1.32} (top), {@code 0.637} (south, left) and {@code 0.435} (east, right), where a vanilla cube is
- * drawn at {@code 1.0, 0.8, 0.6}. The core draws every box with the vanilla factors, so this class tints each side by
- * the ratio of the two, clamping each channel at 255 like OpenGL does (see {@link #shade}).
+ * <p><b>Lighting</b> is the core's: it draws every box as the GUI's two lights show it.
  */
 final class FacadeModel {
 
@@ -63,20 +60,6 @@ final class FacadeModel {
      * {@code buildcrafttransport:pipes/pipeStructureCobblestone} in the block atlas.
      */
     static final String PIPE_TEXTURE = "buildcrafttransport:blocks/pipes/pipeStructureCobblestone";
-
-    /**
-     * What the GUI's lighting multiplies a visible side's colour with: the ambient 0.4 plus the two diffuse lights of 0.6
-     * on that side's normal. The top comes out at 1.32, and OpenGL clamps the lit colour of a vertex per channel, so a
-     * top whose colour is below 0.757 is made brighter and a white one stays white. Measured on the captured facades,
-     * whose south side is 0.796 of what the core draws.
-     */
-    static final double LIGHT_TOP = 1.32;
-    static final double LIGHT_SOUTH = 0.6365755;
-    static final double LIGHT_EAST = 0.4347021;
-    /** What the core's box renderer multiplies each visible side with (vanilla's world factors). */
-    static final double CORE_TOP = 1.0;
-    static final double CORE_SOUTH = 0.8;
-    static final double CORE_EAST = 0.6;
 
     private FacadeModel() {
     }
@@ -126,54 +109,18 @@ final class FacadeModel {
         }
     }
 
-    /**
-     * The layers with the facade's own lighting on top of the one the core applies: the tint of each layer is
-     * multiplied by {@code light / core} and each channel is clamped at 255, which is what OpenGL does with a lit
-     * colour (the colour is {@code texture * min(1, tint * light)}). A side the game lights more than the core does
-     * (the top, at 1.32) is therefore made brighter unless the tint is already near white, and an untinted layer (white)
-     * stays as it is. A tile of a texture sheet cannot be tinted and is left alone.
-     */
-    static List<Layer> shade(List<Layer> layers, double light, double core) {
-        double factor = light / core;
-        if (Math.abs(factor - 1.0) < 0.0001) {
-            return layers;
-        }
-        List<Layer> out = new ArrayList<Layer>(layers.size());
-        for (Layer layer : layers) {
-            if (layer.columns() != 1 || layer.rows() != 1) {
-                out.add(layer);
-                continue;
-            }
-            int tint = layer.tint();
-            int r = tint < 0 ? 255 : tint >> 16 & 0xFF;
-            int g = tint < 0 ? 255 : tint >> 8 & 0xFF;
-            int b = tint < 0 ? 255 : tint & 0xFF;
-            int shaded = scale(r, factor) << 16 | scale(g, factor) << 8 | scale(b, factor);
-            if (tint < 0 && shaded == 0xFFFFFF) {
-                out.add(layer); // white lit up is clamped back to white: nothing changes
-            } else {
-                out.add(Layer.tinted(shaded, layer.candidates().toArray(new String[0])));
-            }
-        }
-        return out;
-    }
-
-    private static int scale(int channel, double factor) {
-        return Math.min(255, (int) Math.round(channel * factor));
-    }
-
-    /** One box with the host's three visible sides, each lit like the game lights it. */
+    /** One box with the host's three visible sides. */
     private static Box visible(Box box, Host host, Face... faces) {
         for (Face face : faces) {
             switch (face) {
                 case UP:
-                    box = box.face(face, shade(host.top(), LIGHT_TOP, CORE_TOP));
+                    box = box.face(face, host.top());
                     break;
                 case SOUTH:
-                    box = box.face(face, shade(host.south(), LIGHT_SOUTH, CORE_SOUTH));
+                    box = box.face(face, host.south());
                     break;
                 case EAST:
-                    box = box.face(face, shade(host.east(), LIGHT_EAST, CORE_EAST));
+                    box = box.face(face, host.east());
                     break;
                 default:
                     throw new IllegalArgumentException("Not a visible side: " + face);
@@ -209,9 +156,7 @@ final class FacadeModel {
         double zTo = PIPE_MAX - STUB_SHORTER;
         Box box = Box.of(PIPE_MIN, PIPE_MIN, zFrom + STUB_SHIFT, PIPE_MAX, PIPE_MAX, zTo + STUB_SHIFT);
         for (Face face : new Face[] {Face.UP, Face.SOUTH, Face.EAST}) {
-            double light = face == Face.UP ? LIGHT_TOP : face == Face.SOUTH ? LIGHT_SOUTH : LIGHT_EAST;
-            double core = face == Face.UP ? CORE_TOP : face == Face.SOUTH ? CORE_SOUTH : CORE_EAST;
-            box = box.face(face, shade(Collections.singletonList(Layer.of(PIPE_TEXTURE)), light, core));
+            box = box.face(face, Collections.singletonList(Layer.of(PIPE_TEXTURE)));
         }
         // RenderBlocks crops each face's texture to the render bounds the renderer set, which are the stub's own
         // bounds before the move along z; only the faces whose texture runs along z are affected by the move.

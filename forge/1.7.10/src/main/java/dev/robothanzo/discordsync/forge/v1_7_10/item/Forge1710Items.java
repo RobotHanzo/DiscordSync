@@ -13,9 +13,11 @@ import dev.robothanzo.discordsync.core.text.TextUtil;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemPotion;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -109,6 +111,20 @@ public final class Forge1710Items implements ItemSupport {
      */
     private static boolean hasGlint(ItemStack stack, Item item) {
         return stack.isItemEnchanted() || item == Items.enchanted_book || item == Items.experience_bottle
-            || item == Items.nether_star || (item == Items.golden_apple && stack.getItemDamage() > 0);
+            || item == Items.nether_star || item == Items.written_book
+            || (item == Items.golden_apple && stack.getItemDamage() > 0) || hasPotionEffects(stack, item);
+    }
+
+    /** A potion with effects shimmers. */
+    private static boolean hasPotionEffects(ItemStack stack, Item item) {
+        if (!(item instanceof ItemPotion)) {
+            return false;
+        }
+        try {
+            List<?> effects = ((ItemPotion) item).getEffects(stack);
+            return effects != null && !effects.isEmpty();
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 }

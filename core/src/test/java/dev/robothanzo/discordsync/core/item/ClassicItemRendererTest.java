@@ -127,6 +127,61 @@ class ClassicItemRendererTest {
     }
 
     @Test
+    void aTexelTheGamesAlphaTestDropsIsNotDrawn() throws Exception {
+        assets.texture("minecraft:items/haze", 16, 16, 0x19FF0000).texture("minecraft:items/mist", 16, 16, 0x1AFF0000);
+        ItemSnapshot haze = sword().icon(IconSpec.sprite(IconSpec.Layer.of("minecraft:items/haze"))).build();
+        ItemSnapshot mist = sword().icon(IconSpec.sprite(IconSpec.Layer.of("minecraft:items/mist"))).build();
+        ItemRenderOptions iconOnly = new ItemRenderOptions(true, false, false, true, 1, 1);
+
+        assertThat(decode(render(haze, iconOnly).get(0)).argb()[8 * 16 + 8] >>> 24).isZero();
+        assertThat(decode(render(mist, iconOnly).get(0)).argb()[8 * 16 + 8] >>> 24).isEqualTo(0x1A);
+    }
+
+    @Test
+    void whatAnItemsRendererWritesIsDrawnOverTheLayersAtSevenTenths() throws Exception {
+        ItemRenderOptions iconOnly = new ItemRenderOptions(true, false, false, true, 10, 1);
+        IconSpec ammo = IconSpec.sprite(IconSpec.Layer.of("minecraft:items/sword")).withLabel("8");
+
+        int[] pixels = decode(render(sword().icon(ammo).build(), iconOnly).get(0)).argb();
+        int[] plain = decode(render(sword().build(), iconOnly).get(0)).argb();
+
+        assertThat(pixels).isNotEqualTo(plain);
+        // Nothing is written above the line 11.2 pixels down where the text starts, at any column.
+        for (int i = 0; i < 112 * 160; i++) {
+            assertThat(pixels[i]).isEqualTo(plain[i]);
+        }
+        assertThat(sword().icon(ammo).build().cacheKey())
+            .isNotEqualTo(sword().icon(ammo.withLabel("9")).build().cacheKey());
+    }
+
+    @Test
+    void aCapturedSpriteHasTheWritingAlready() throws Exception {
+        assets.texture("a:inventory/x/1", 16, 16, 0xFF00FF00);
+        IconSpec ammo = IconSpec.sprite(IconSpec.Layer.of("minecraft:items/sword")).withLabel("8")
+            .withFallback(IconSpec.Layer.of("a:inventory/x/1")).preferringFallback();
+        ItemRenderOptions iconOnly = new ItemRenderOptions(true, false, false, true, 1, 1);
+
+        assertThat(decode(render(sword().icon(ammo).build(), iconOnly).get(0)).argb()).containsOnly(0xFF00FF00);
+    }
+
+    @Test
+    void aPackThatHoldsOnlyWhatCannotBeDrawnShowsItsPictureOfExactlyThisStack() throws Exception {
+        assets.texture("a:inventory/x/1-nbt", 16, 16, 0xFF00FF00).texture("a:inventory/x/1", 16, 16, 0xFF0000FF);
+        TextureLibrary slim = new TextureLibrary(assets, null, true);
+        ItemRenderOptions iconOnly = new ItemRenderOptions(true, false, false, true, 1, 1);
+        IconSpec drawn = IconSpec.sprite(IconSpec.Layer.of("minecraft:items/sword"));
+        IconSpec exact = drawn.withFallback(IconSpec.Layer.of("a:inventory/x/1-nbt", "a:inventory/x/1"), 1);
+        IconSpec plainerOnly = drawn.withFallback(IconSpec.Layer.of("a:inventory/x/1-other", "a:inventory/x/1"), 1);
+
+        assertThat(decode(renderer.render(sword().icon(exact).build(), slim, iconOnly).get(0)).argb())
+            .as("the pack's picture of this stack").containsOnly(0xFF00FF00);
+        assertThat(decode(renderer.render(sword().icon(plainerOnly).build(), slim, iconOnly).get(0)).argb())
+            .as("a picture of a plainer stack does not stand in for what can be drawn").containsOnly(0xFFFF0000);
+        assertThat(decode(render(sword().icon(exact).build(), iconOnly).get(0)).argb())
+            .as("another pack's pictures come after the textures").containsOnly(0xFFFF0000);
+    }
+
+    @Test
     void aMissingOverlayIsSkippedButTheBaseStillDraws() throws Exception {
         ItemSnapshot item = sword().icon(IconSpec.sprite(IconSpec.Layer.of("minecraft:items/sword"),
             IconSpec.Layer.of("minecraft:items/no-overlay"))).build();
@@ -166,8 +221,63 @@ class ClassicItemRendererTest {
 
         assertThat(icon.width()).isEqualTo(64);
         assertThat(icon.argb()[16 * 64 + 32]).isEqualTo(0xFFFF0000);
-        assertThat(icon.argb()[40 * 64 + 16]).isEqualTo(0xFF00CC00);
+        assertThat(icon.argb()[40 * 64 + 16]).isEqualTo(0xFF00A200);
         assertThat(icon.argb()[0]).isZero();
+    }
+
+    @Test
+    void aTurnedLayerIsDrawnAQuarterTurnRound() throws Exception {
+        int[] leftHalf = new int[16 * 16];
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                leftHalf[y * 16 + x] = x < 8 ? 0xFFFF0000 : 0xFF0000FF;
+            }
+        }
+        assets.pixels("minecraft:items/halves", 16, 16, leftHalf);
+        ItemSnapshot item = sword().icon(IconSpec.sprite(IconSpec.Layer.of("minecraft:items/halves").turned(1))).build();
+
+        ImageCodec.Pixels icon = decode(render(item, new ItemRenderOptions(true, false, false, true, 1, 1)).get(0));
+
+        // counter-clockwise: the left half is now the bottom one
+        assertThat(icon.argb()[2 * 16 + 8]).isEqualTo(0xFF0000FF);
+        assertThat(icon.argb()[13 * 16 + 8]).isEqualTo(0xFFFF0000);
+    }
+
+    @Test
+    void aMirroredLayerIsDrawnFlipped() throws Exception {
+        int[] corner = new int[16 * 16];
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                corner[y * 16 + x] = x < 8 && y < 8 ? 0xFFFF0000 : 0xFF0000FF;
+            }
+        }
+        assets.pixels("minecraft:items/corner", 16, 16, corner);
+        ItemSnapshot item = sword()
+            .icon(IconSpec.sprite(IconSpec.Layer.of("minecraft:items/corner").mirrored(true, true))).build();
+
+        ImageCodec.Pixels icon = decode(render(item, new ItemRenderOptions(true, false, false, true, 1, 1)).get(0));
+
+        // the top left corner is now the bottom right one
+        assertThat(icon.argb()[13 * 16 + 13]).isEqualTo(0xFFFF0000);
+        assertThat(icon.argb()[2 * 16 + 2]).isEqualTo(0xFF0000FF);
+        assertThat(icon.argb()[2 * 16 + 13]).isEqualTo(0xFF0000FF);
+    }
+
+    @Test
+    void aGreyedLayerIsStretchedBeforeItIsTinted() throws Exception {
+        int[] halves = new int[16 * 16];
+        for (int i = 0; i < halves.length; i++) {
+            halves[i] = i % 16 < 8 ? 0xFF200000 : 0xFF400000;
+        }
+        assets.pixels("minecraft:items/reds", 16, 16, halves);
+        ItemSnapshot item = sword()
+            .icon(IconSpec.sprite(IconSpec.Layer.of("minecraft:items/reds").greyed(2).withTint(0x00FF00))).build();
+
+        ImageCodec.Pixels icon = decode(render(item, new ItemRenderOptions(true, false, false, true, 1, 1)).get(0));
+
+        // the brighter red is grey 13.6 of 255, doubled; the darker keeps half of that
+        assertThat(icon.argb()[8 * 16 + 12]).isEqualTo(0xFF001B00);
+        assertThat(icon.argb()[8 * 16 + 2]).isEqualTo(0xFF000D00);
     }
 
     @Test

@@ -102,8 +102,7 @@ class MicroblockModelsTest {
     @Test
     void onlyTheFacesTowardsTheViewerAreDrawn() {
         // the game culls the others, so a glass host shows the sky behind it and not the unseen faces
-        for (int shape : new int[] {MicroblockModels.PIPE_JACKET, MicroblockModels.FENCE, MicroblockModels.WALL,
-            MicroblockModels.SPHERE}) {
+        for (int shape : new int[] {MicroblockModels.PIPE_JACKET, MicroblockModels.FENCE, MicroblockModels.WALL}) {
             for (Box box : boxes(shape, plain())) {
                 assertThat(box.layers(Face.DOWN)).isEmpty();
                 assertThat(box.layers(Face.NORTH)).isEmpty();
@@ -127,105 +126,88 @@ class MicroblockModelsTest {
     // ------------------------------------------------------------------ the sphere
 
     @Test
-    void sphereIsAStackOfEightSlicesOfThreeBoxes() {
-        List<Box> boxes = boxes(MicroblockModels.SPHERE, plain());
-        assertThat(boxes).hasSize(3 * 2 * MicroblockModels.SLABS_PER_HALF);
-        double bottom = Double.MAX_VALUE;
-        double top = -Double.MAX_VALUE;
-        for (Box box : boxes) {
-            bottom = Math.min(bottom, box.y0());
-            top = Math.max(top, box.y1());
-            // centred on the middle of the block and no wider than the sphere's radius
-            assertThat(box.x0() + box.x1()).isCloseTo(1.0, offset(EPS));
-            assertThat(box.z0() + box.z1()).isCloseTo(1.0, offset(EPS));
-            assertThat(box.x1() - 0.5).isLessThanOrEqualTo(0.375 + EPS);
-            assertThat(box.z1() - 0.5).isLessThanOrEqualTo(0.375 + EPS);
+    void sphereIsACapAndTwoSidePatchesOfFlatFacets() {
+        IconSpec sphere = MicroblockModels.model(MicroblockModels.SPHERE, plain());
+
+        assertThat(sphere.boxes()).isEmpty();
+        assertThat(sphere.quads()).filteredOn(quad -> quad.light() == Face.UP).hasSize(8)
+            .allSatisfy(quad -> assertThat(quad.layers()).containsExactly(TOP));
+        assertThat(sphere.quads()).filteredOn(quad -> quad.light() == Face.SOUTH).isNotEmpty()
+            .allSatisfy(quad -> assertThat(quad.layers()).containsExactly(LEFT));
+        // the mod lights the east patch as if it looked west
+        assertThat(sphere.quads()).filteredOn(quad -> quad.light() == Face.WEST).isNotEmpty()
+            .allSatisfy(quad -> assertThat(quad.layers()).containsExactly(RIGHT));
+    }
+
+    @Test
+    void sphereHasItsPoleAndItsRimWhereTheModPutsThem() {
+        double[] pole = MicroblockModels.model(MicroblockModels.SPHERE, plain()).quads().get(0).corner(0);
+        double[] rim = MicroblockModels.model(MicroblockModels.SPHERE, plain()).quads().get(0).corner(1);
+
+        assertThat(pole).containsExactly(new double[] {0.5, 0.875, 0.5, 0.5, 0.5}, offset(EPS));
+        // PartSphere: the sides stop h / 2 * r from the middle, with r = 0.375 and h = 1.35
+        assertThat(rim[1]).isCloseTo(0.5 + 0.375 * 1.35 / 2, offset(EPS));
+    }
+
+    @Test
+    void sphereTexturesRunTheWayTheGameShowsThem() {
+        for (IconSpec.Quad quad : MicroblockModels.model(MicroblockModels.SPHERE, plain()).quads()) {
+            for (int i = 0; i < 4; i++) {
+                double[] corner = quad.corner(i);
+                if (quad.light() == Face.SOUTH) {
+                    // left to right as seen from outside: u grows with x, v downwards
+                    assertThat((corner[3] - 0.5) * (corner[0] - 0.5)).isGreaterThanOrEqualTo(-EPS);
+                    assertThat((corner[4] - 0.5) * (corner[1] - 0.5)).isLessThanOrEqualTo(EPS);
+                } else if (quad.light() == Face.UP) {
+                    assertThat((corner[3] - 0.5) * (corner[2] - 0.5)).isLessThanOrEqualTo(EPS);
+                    assertThat((corner[4] - 0.5) * (corner[0] - 0.5)).isLessThanOrEqualTo(EPS);
+                }
+            }
         }
-        // PartSphere: the rows of facets stop at h / 2 * r from the middle, with r = 0.375 and h = 1.35
-        assertThat(bottom).isCloseTo(0.5 - 0.375 * 1.35 / 2, offset(EPS));
-        assertThat(top).isCloseTo(0.5 + 0.375 * 1.35 / 2, offset(EPS));
+    }
+
+    // ------------------------------------------------------------------ ForgeMultipart's parts
+
+    @Test
+    void theDamageOfAForgePartIsItsKindAndItsThicknessInEighths() {
+        for (int damage : new int[] {1, 2, 4, 257, 260, 513, 516, 769, 772}) {
+            assertThat(MicroblockModels.isForgePart(damage)).as("damage %s", damage).isTrue();
+        }
+        for (int damage : new int[] {-1, 0, 3, 8, 256, 1025}) {
+            assertThat(MicroblockModels.isForgePart(damage)).as("damage %s", damage).isFalse();
+            assertThat(MicroblockModels.forgePart(damage, plain())).isNull();
+        }
     }
 
     @Test
-    void sphereIsWidestAtTheEquatorAndNarrowestAtTheCaps() {
-        List<Box> boxes = boxes(MicroblockModels.SPHERE, plain());
-        // the three boxes of a slice come first: square, east-west bar, north-south bar
-        double lowest = boxes.get(1).x1() - boxes.get(1).x0();
-        double nearEquator = boxes.get(3 * (MicroblockModels.SLABS_PER_HALF - 1) + 1).x1()
-            - boxes.get(3 * (MicroblockModels.SLABS_PER_HALF - 1) + 1).x0();
-        double highest = boxes.get(boxes.size() - 2).x1() - boxes.get(boxes.size() - 2).x0();
-        assertThat(nearEquator).isGreaterThan(lowest);
-        assertThat(nearEquator).isGreaterThan(highest);
-        assertThat(lowest).isCloseTo(highest, offset(EPS));
-        // the cap is an octagon of circumradius r * sqrt(1 - h^2 / 4), and no slice reaches past the equator's 0.375
-        assertThat(MicroblockModels.CAP_RADIUS).isCloseTo(0.375 * Math.sqrt(1 - 1.35 * 1.35 / 4), offset(EPS));
-        assertThat(highest / 2).isLessThan(MicroblockModels.CAP_RADIUS * 1.2);
+    void forgePartsAreCentredPlatesCubesAndPosts() {
+        List<Box> panel = MicroblockModels.forgePart(2, plain()).boxes();
+        assertThat(panel).hasSize(1);
+        assertBounds(panel.get(0), 0, 0, 0.375, 1, 1, 0.625);
+        assertBounds(MicroblockModels.forgePart(513, plain()).boxes().get(0),
+            0.4375, 0.4375, 0.4375, 0.5625, 0.5625, 0.5625);
+        assertBounds(MicroblockModels.forgePart(772, plain()).boxes().get(0), 0.25, 0, 0.25, 0.75, 1, 0.75);
     }
 
     @Test
-    void sphereHasTheHostsTopOnlyOnItsCap() {
-        List<Box> boxes = boxes(MicroblockModels.SPHERE, plain());
-        int slabs = 2 * MicroblockModels.SLABS_PER_HALF;
-        double topColour = boxes.get(3 * (slabs - 1)).layers(Face.UP).get(0).tint();
-        double treadColour = boxes.get(0).layers(Face.UP).get(0).tint();
-        assertThat(boxes.get(3 * (slabs - 1)).layers(Face.UP).get(0).candidates()).containsExactly("minecraft:blocks/stone_top");
-        // the treads of the staircase carry the side texture, dimmed to a lateral patch
-        assertThat(boxes.get(0).layers(Face.UP).get(0).candidates()).containsExactly("minecraft:blocks/stone_left");
-        assertThat(treadColour).isNotEqualTo(topColour);
-    }
+    void aHollowPartLeavesAHoleOfHalfItsWidth() {
+        List<Box> boxes = MicroblockModels.forgePart(260, plain()).boxes();
 
-    @Test
-    void sphereSlicesShowTheWholeSideTextureAcrossTheirHeight() {
-        List<Box> boxes = boxes(MicroblockModels.SPHERE, plain());
-        // v runs from the top of the shape (0) to its bottom (1) over all the slices
-        assertThat(boxes.get(boxes.size() - 3).uv(Face.SOUTH).v0()).isCloseTo(0.0, offset(EPS));
-        assertThat(boxes.get(0).uv(Face.SOUTH).v1()).isCloseTo(1.0, offset(EPS));
-        // the centre square shows the whole width, the bars the middle half
-        assertThat(boxes.get(0).uv(Face.SOUTH).u0()).isCloseTo(0.0, offset(EPS));
-        assertThat(boxes.get(0).uv(Face.SOUTH).u1()).isCloseTo(1.0, offset(EPS));
-        assertThat(boxes.get(1).uv(Face.SOUTH).u0()).isCloseTo(0.25, offset(EPS));
-        assertThat(boxes.get(1).uv(Face.SOUTH).u1()).isCloseTo(0.75, offset(EPS));
+        assertThat(boxes).hasSize(4);
+        assertBounds(boxes.get(0), 0, 0, 0.25, 1, 0.25, 0.75);
+        assertBounds(boxes.get(1), 0, 0.75, 0.25, 1, 1, 0.75);
+        assertBounds(boxes.get(2), 0, 0.25, 0.25, 0.25, 0.75, 0.75);
+        assertBounds(boxes.get(3), 0.75, 0.25, 0.25, 1, 0.75, 0.75);
     }
 
     // ------------------------------------------------------------------ the light
 
     @Test
-    void inventoryLightingMatchesWhatTheCapturedPicturesShow() {
-        // the up, south and east faces of a block item under RenderHelper.enableGUIStandardItemLighting; the first two
-        // were measured on the captured microblocks (1.0, 0.796 and 0.724 times the renderer's 1.0, 0.8 and 0.6)
-        assertThat(MicroblockModels.UP_LIGHT).isCloseTo(1.32, offset(0.005));
-        assertThat(MicroblockModels.SOUTH_LIGHT).isCloseTo(0.637, offset(0.005));
-        assertThat(MicroblockModels.EAST_LIGHT).isCloseTo(0.435, offset(0.005));
-        // the sphere's east patch is lit as the west face
-        assertThat(MicroblockModels.EAST_PATCH_LIGHT).isCloseTo(0.722, offset(0.005));
-    }
-
-    @Test
-    void facesAreDarkenedToTheGamesLightFromTheRenderersOwn() {
+    void theHostsLayersArePassedOnAsTheyAreBecauseTheCoreLightsThem() {
         Box post = boxes(MicroblockModels.WALL, plain()).get(0);
-        // up: white stays white (the renderer already gives 1.0); south 0.637 / 0.8; east 0.435 / 0.6
-        assertThat(post.layers(Face.UP).get(0).tint() & 0xFFFFFF).isIn(-1 & 0xFFFFFF, 0xFFFFFF);
-        assertThat(grey(post.layers(Face.SOUTH).get(0))).isCloseTo(0.637 / 0.8 * 255, offset(1.0));
-        assertThat(grey(post.layers(Face.EAST).get(0))).isCloseTo(0.435 / 0.6 * 255, offset(1.0));
-    }
-
-    @Test
-    void aColouredTopIsBrightenedAndClampedLikeOpenGlDoes() {
-        Layer grass = Layer.tinted(0x7CBD6B, "minecraft:blocks/grass_top");
-        Host host = Host.of(IconSpec.cube(Collections.singletonList(grass), Collections.singletonList(LEFT),
-            Collections.singletonList(RIGHT), 1.0), Variant.PLAIN);
-        int tint = boxes(MicroblockModels.WALL, host).get(0).layers(Face.UP).get(0).tint();
-        // 0x7CBD6B * 1.32, each channel at most 255: what the captured grass microblocks measure
-        assertThat((double) (tint >> 16 & 0xFF)).isCloseTo(0x7C * 1.32, offset(1.0));
-        assertThat((double) (tint >> 8 & 0xFF)).isCloseTo(0xBD * 1.32, offset(1.0));
-        assertThat((double) (tint & 0xFF)).isCloseTo(0x6B * 1.32, offset(1.0));
-        List<Layer> clamped = MicroblockModels.shade(Collections.singletonList(Layer.tinted(0xF0F0F0, "x")), 2.0);
-        assertThat(clamped.get(0).tint()).isEqualTo(0xFFFFFF);
-        assertThat(MicroblockModels.shade(Collections.singletonList(LEFT), 1.0)).containsExactly(LEFT);
-    }
-
-    private static double grey(Layer layer) {
-        return layer.tint() & 0xFF;
+        assertThat(post.layers(Face.UP)).containsExactly(TOP);
+        assertThat(post.layers(Face.SOUTH)).containsExactly(LEFT);
+        assertThat(post.layers(Face.EAST)).containsExactly(RIGHT);
     }
 
     // ------------------------------------------------------------------ the host
@@ -270,6 +252,30 @@ class MicroblockModelsTest {
         Host host = plain().recoloured(0x336699);
         assertThat(host.top.get(0).tint()).isEqualTo(0x336699);
         assertThat(host.right.get(0).tint()).isEqualTo(0x336699);
+    }
+
+    @Test
+    void recolouredKeepsAPaintedTextureGrey() {
+        // ExtraUtilities' coloured blocks: the texture is greyed before the colour goes on
+        List<Layer> painted = Arrays.asList(Layer.tinted(0x112233, "minecraft:blocks/lapis_block").greyed(2));
+        Host host = new Host(painted, painted, painted, Variant.PLAIN).recoloured(0x336699);
+        assertThat(host.top.get(0).tint()).isEqualTo(0x336699);
+        assertThat(host.left.get(0).greyGain()).isEqualTo(2);
+    }
+
+    @Test
+    void forgePartsAreCutFromWhereTheItemsPartSits() {
+        // a plate is drawn in the middle but cut from the south side of the block
+        Box plate = MicroblockModels.forgePart(2, plain()).boxes().get(0);
+        assertThat(plate.uv(Face.UP).v0()).isCloseTo(0.75, offset(EPS));
+        assertThat(plate.uv(Face.UP).v1()).isCloseTo(1.0, offset(EPS));
+        assertThat(plate.uv(Face.EAST).u0()).isCloseTo(0.0, offset(EPS));
+        assertThat(plate.uv(Face.EAST).u1()).isCloseTo(0.25, offset(EPS));
+        // a corner from the lower north-west one
+        Box corner = MicroblockModels.forgePart(513, plain()).boxes().get(0);
+        assertThat(corner.uv(Face.SOUTH).u1()).isCloseTo(0.125, offset(EPS));
+        assertThat(corner.uv(Face.SOUTH).v0()).isCloseTo(0.875, offset(EPS));
+        assertThat(corner.uv(Face.EAST).u0()).isCloseTo(0.875, offset(EPS));
     }
 
     // ------------------------------------------------------------------ variants

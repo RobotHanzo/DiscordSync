@@ -118,8 +118,10 @@ class ItemIconsTableTest {
 
     @Test
     void hugeMushroomsButtonsAndTheHopperAreCovered() {
-        assertThat(describe(block("red_mushroom_block", 0))).contains("mushroom_block_skin_red");
-        assertThat(describe(block("brown_mushroom_block", 0))).contains("mushroom_block_skin_brown");
+        // the item is the block of pores; the capped kinds are other metadata
+        assertThat(describe(block("red_mushroom_block", 0))).contains("mushroom_block_inside");
+        assertThat(describe(block("red_mushroom_block", 14))).contains("mushroom_block_skin_red");
+        assertThat(describe(block("brown_mushroom_block", 14))).contains("mushroom_block_skin_brown");
         assertThat(block("stone_button", 0).cubeHeight()).isEqualTo(0.25);
         assertThat(describe(block("wooden_button", 0))).contains("planks_oak");
         assertThat(describe(block("hopper", 0))).isEqualTo("minecraft:items/hopper");
@@ -134,9 +136,27 @@ class ItemIconsTableTest {
     }
 
     @Test
-    void blocksTheGameDrawsWithEntityRenderersHaveNoFlatIcon() {
-        for (String name : new String[] {"chest", "trapped_chest", "ender_chest", "anvil"}) {
-            assertThat(block(name, 0).kind()).as(name).isEqualTo(IconSpec.Kind.NONE);
+    void chestsAreDrawnAsTheModelOfTheGamesRendererFromItsSheet() {
+        String[][] sheets = {{"chest", "normal"}, {"trapped_chest", "trapped"}, {"ender_chest", "ender"}};
+        for (String[] sheet : sheets) {
+            IconSpec chest = block(sheet[0], 0);
+
+            assertThat(chest.kind()).as(sheet[0]).isEqualTo(IconSpec.Kind.MODEL);
+            assertThat(chest.boxes()).as("base, lid and latch").hasSize(3);
+            assertThat(chest.boxes().get(0).layers(IconSpec.Face.SOUTH).get(0).candidates())
+                .containsExactly("minecraft:entity/chest/" + sheet[1]);
+        }
+    }
+
+    @Test
+    void anAnvilIsItsFourBoxesWithTheTopOfItsDamage() {
+        for (int damage = 0; damage < 3; damage++) {
+            IconSpec anvil = block("anvil", damage);
+
+            assertThat(anvil.kind()).isEqualTo(IconSpec.Kind.MODEL);
+            assertThat(anvil.boxes()).hasSize(4);
+            assertThat(anvil.boxes().get(3).layers(IconSpec.Face.UP).get(0).candidates())
+                .containsExactly("minecraft:blocks/anvil_top_damaged_" + damage);
         }
     }
 

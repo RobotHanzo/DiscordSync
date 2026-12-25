@@ -83,14 +83,26 @@ public final class ClassicItemRenderer implements ItemRenderer {
         int pixels = (item.count() > 1 ? ICON + 2 : ICON) * scale;
         Canvas canvas = new Canvas(pixels, pixels);
         int side = ICON * scale;
-        boolean drawn = spec.fallbackFirst()
-            ? paintFallback(canvas, spec, textures, side) || paintBase(canvas, spec, textures, side)
-            : paintBase(canvas, spec, textures, side) || paintFallback(canvas, spec, textures, side);
+        // The client's picture of exactly this stack already has the shimmer of an enchantment in it.
+        boolean exact = (spec.fallbackFirst() || textures.capturesFirst())
+            && paintSprite(canvas, spec.exactFallback(), textures, side);
+        boolean drawn = exact || spec.fallbackFirst() && paintSprite(canvas, spec.fallback(), textures, side);
+        boolean layered = false;
         if (!drawn) {
-            return null;
+            layered = paintBase(canvas, spec, textures, side);
+            drawn = layered;
         }
-        if (item.glint()) {
+        if (!drawn) {
+            exact = paintSprite(canvas, spec.exactFallback(), textures, side);
+            if (!exact && !paintSprite(canvas, spec.fallback(), textures, side)) {
+                return null;
+            }
+        }
+        if (item.glint() && !exact) {
             addGlint(canvas, textures, side);
+        }
+        if (layered && !spec.label().isEmpty()) {
+            drawLabel(canvas, font, spec.label(), side);
         }
         if (item.damage() > 0) {
             drawDurability(canvas, item.damage(), scale);
@@ -101,13 +113,13 @@ public final class ClassicItemRenderer implements ItemRenderer {
         return canvas;
     }
 
-    /** The captured inventory sprite of an item, when there is one. */
-    private static boolean paintFallback(Canvas canvas, IconSpec spec, TextureLibrary textures, int side) {
-        Optional<Texture> fallback = composeFace(spec.fallback(), textures);
-        if (!fallback.isPresent()) {
+    /** A captured inventory sprite of an item, when there is one. */
+    private static boolean paintSprite(Canvas canvas, List<IconSpec.Layer> sprite, TextureLibrary textures, int side) {
+        Optional<Texture> found = composeFace(sprite, textures);
+        if (!found.isPresent()) {
             return false;
         }
-        drawSprite(canvas, fallback.get(), side);
+        drawSprite(canvas, found.get(), side);
         return true;
     }
 
@@ -119,7 +131,7 @@ public final class ClassicItemRenderer implements ItemRenderer {
                 return true;
             }
         } else if (spec.kind() == IconSpec.Kind.CUBE) {
-            Optional<Texture> top = composeFace(spec.faces().get(0), textures);
+            Optional<Texture> top = composeFace(topLit(spec.faces().get(0)), textures);
             Optional<Texture> left = composeFace(spec.faces().get(1), textures);
             Optional<Texture> right = composeFace(spec.faces().get(2), textures);
             if (top.isPresent() && left.isPresent() && right.isPresent()) {
@@ -141,7 +153,10 @@ public final class ClassicItemRenderer implements ItemRenderer {
      * drawn either when the model comes out blank (no boxes, no faces, or entirely outside the slot).
      */
     private static boolean paintModel(Canvas canvas, IconSpec spec, TextureLibrary textures, int side) {
-        Map<List<IconSpec.Layer>, Optional<Texture>> composed =
+        // A list of layers is composed once for the faces that look up and once for the others, which are lit apart.
+        Map<List<IconSpec.Layer>, Optional<Texture>> tops =
+            new IdentityHashMap<List<IconSpec.Layer>, Optional<Texture>>();
+        Map<List<IconSpec.Layer>, Optional<Texture>> sides =
             new IdentityHashMap<List<IconSpec.Layer>, Optional<Texture>>();
         List<BoxModelRenderer.Part> parts = new ArrayList<BoxModelRenderer.Part>();
         for (IconSpec.Box box : spec.boxes()) {
@@ -152,9 +167,11 @@ public final class ClassicItemRenderer implements ItemRenderer {
                 if (layers.isEmpty()) {
                     continue;
                 }
+                boolean up = face == IconSpec.Face.UP;
+                Map<List<IconSpec.Layer>, Optional<Texture>> composed = up ? tops : sides;
                 Optional<Texture> texture = composed.get(layers);
                 if (texture == null) {
-                    texture = composeFaceOnBase(layers, textures);
+                    texture = composeFaceOnBase(up ? topLit(layers) : layers, textures);
                     composed.put(layers, texture);
                 }
                 if (!texture.isPresent()) {
@@ -171,12 +188,29 @@ public final class ClassicItemRenderer implements ItemRenderer {
                 parts.add(part);
             }
         }
-        if (parts.isEmpty()) {
+        List<BoxModelRenderer.Quad> quads = new ArrayList<BoxModelRenderer.Quad>();
+        for (IconSpec.Quad quad : spec.quads()) {
+            boolean up = quad.light() == IconSpec.Face.UP;
+            Map<List<IconSpec.Layer>, Optional<Texture>> composed = up ? tops : sides;
+            Optional<Texture> texture = composed.get(quad.layers());
+            if (texture == null) {
+                texture = composeFaceOnBase(up ? topLit(quad.layers()) : quad.layers(), textures);
+                composed.put(quad.layers(), texture);
+            }
+            if (!texture.isPresent()) {
+                return false;
+            }
+            int light = quad.light() == null ? BoxModelRenderer.UNLIT : quad.light().index();
+            quads.add(new BoxModelRenderer.Quad(texture.get(), light, quad.corner(0), quad.corner(1),
+                quad.corner(2), quad.corner(3)));
+        }
+        if (parts.isEmpty() && quads.isEmpty()) {
             return false;
         }
         IconSpec.Transform transform = spec.transform();
         Canvas model = new Canvas(side, side);
-        BoxModelRenderer.draw(model, side, parts, transform.scale(), transform.tx(), transform.ty(), transform.tz());
+        BoxModelRenderer.draw(model, side, parts, quads, transform.scale(), transform.tx(), transform.ty(),
+            transform.tz());
         for (int y = 0; y < side; y++) {
             for (int x = 0; x < side; x++) {
                 if (model.pixel(x, y) >>> 24 != 0) {
@@ -186,6 +220,11 @@ public final class ClassicItemRenderer implements ItemRenderer {
             }
         }
         return false;
+    }
+
+    /** The layers of a face that looks up, with their tints as the inventory lights them. */
+    private static List<IconSpec.Layer> topLit(List<IconSpec.Layer> layers) {
+        return InventoryRecipes.brightened(layers, IsometricCube.TOP_TINT_LIGHT);
     }
 
     /**
@@ -207,6 +246,43 @@ public final class ClassicItemRenderer implements ItemRenderer {
         return Optional.empty();
     }
 
+    /** A texture in greys, stretched as {@link IconSpec.Layer#greyed} describes. */
+    private static Texture greyed(Texture texture, double gain) {
+        int width = texture.width();
+        int[] pixels = new int[width * texture.height()];
+        double darkest = 1;
+        double brightest = 0;
+        for (int i = 0; i < pixels.length; i++) {
+            pixels[i] = texture.pixel(i % width, i / width);
+            if (pixels[i] >>> 24 >= 0x80) {
+                double light = luminance(pixels[i]);
+                darkest = Math.min(darkest, light);
+                brightest = Math.max(brightest, light);
+            }
+        }
+        if (darkest > brightest) {
+            return texture;
+        }
+        brightest = Math.max(brightest, darkest + 0.001);
+        double top = Math.min(brightest * gain, 1);
+        double bottom = darkest / brightest * top;
+        for (int i = 0; i < pixels.length; i++) {
+            if (pixels[i] >>> 24 >= 0x80) {
+                double share = (luminance(pixels[i]) - darkest) / (brightest - darkest);
+                int grey = (int) (Math.max(0.025, Math.min(0.975, bottom + share * (top - bottom))) * 255);
+                pixels[i] = 0xFF000000 | grey * 0x010101;
+            }
+        }
+        return new Texture(width, texture.height(), pixels);
+    }
+
+    private static double luminance(int argb) {
+        return (0.2126 * (argb >> 16 & 0xFF) + 0.7152 * (argb >> 8 & 0xFF) + 0.0722 * (argb & 0xFF)) / 255;
+    }
+
+    /** The game does not draw a texel of a slot's item whose alpha is a tenth or less. */
+    private static final int ALPHA_TEST = 25;
+
     /** Stacks the available layers of one face in draw order. */
     static Optional<Texture> composeFace(List<IconSpec.Layer> layers, TextureLibrary textures) {
         Canvas composed = null;
@@ -222,6 +298,15 @@ public final class ClassicItemRenderer implements ItemRenderer {
                 continue;
             }
             Texture texture = found.get();
+            if (layer.greyGain() > 0) {
+                texture = greyed(texture, layer.greyGain());
+            }
+            if (layer.mirroredLeftToRight() || layer.mirroredTopToBottom()) {
+                texture = mirrored(texture, layer.mirroredLeftToRight(), layer.mirroredTopToBottom());
+            }
+            for (int turn = 0; turn < layer.turns(); turn++) {
+                texture = InventoryRecipes.turned(texture);
+            }
             if (composed == null) {
                 composed = new Canvas(texture.width(), texture.height());
             }
@@ -229,7 +314,9 @@ public final class ClassicItemRenderer implements ItemRenderer {
                 for (int x = 0; x < composed.width(); x++) {
                     int color = texture.pixel(x * texture.width() / composed.width(),
                         y * texture.height() / composed.height());
-                    composed.blend(x, y, layer.tint() < 0 ? color : Canvas.tint(color, layer.tint()));
+                    if (color >>> 24 > ALPHA_TEST) {
+                        composed.blend(x, y, layer.tint() < 0 ? color : Canvas.tint(color, layer.tint()));
+                    }
                 }
             }
         }
@@ -243,6 +330,19 @@ public final class ClassicItemRenderer implements ItemRenderer {
             }
         }
         return Optional.of(new Texture(composed.width(), composed.height(), pixels));
+    }
+
+    private static Texture mirrored(Texture texture, boolean leftToRight, boolean topToBottom) {
+        int width = texture.width();
+        int height = texture.height();
+        int[] pixels = new int[width * height];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                pixels[y * width + x] = texture.pixel(leftToRight ? width - 1 - x : x,
+                    topToBottom ? height - 1 - y : y);
+            }
+        }
+        return new Texture(width, height, pixels);
     }
 
     private static void drawSprite(Canvas canvas, Texture face, int side) {
@@ -295,6 +395,32 @@ public final class ClassicItemRenderer implements ItemRenderer {
         canvas.fillRect(2 * scale, 13 * scale, 13 * scale, 2 * scale, 0xFF000000);
         canvas.fillRect(2 * scale, 13 * scale, 12 * scale, scale, shadow);
         canvas.fillRect(2 * scale, 13 * scale, filled * scale, scale, bar);
+    }
+
+    /**
+     * What an item's own renderer writes over its picture: white with a shadow at seven tenths of the usual size, as
+     * Tinkers' Construct writes how much ammunition is left.
+     */
+    private static void drawLabel(Canvas canvas, MinecraftFont font, String text, int side) {
+        int width = font.stringWidth(text, false);
+        Canvas written = new Canvas(width + 1, 9);
+        for (int pass = 0; pass < 2; pass++) { // the shadow first
+            int offset = pass == 0 ? 1 : 0;
+            int cursor = 0;
+            for (int i = 0; i < text.length(); i++) {
+                cursor += font.drawChar(written, text.charAt(i), cursor + offset, offset, 1,
+                    pass == 0 ? 0x3F3F3F : 0xFFFFFF, false, false);
+            }
+        }
+        for (int y = 0; y < side; y++) {
+            for (int x = 0; x < side; x++) {
+                double u = (x + 0.5) * ICON / side / 0.7 - (24 - width);
+                double v = (y + 0.5) * ICON / side / 0.7 - 16;
+                if (u >= 0 && v >= 0 && u < written.width() && v < written.height()) {
+                    canvas.blend(x, y, written.pixel((int) u, (int) v));
+                }
+            }
+        }
     }
 
     /** The stack size, white with a shadow, hanging from the bottom right corner. */

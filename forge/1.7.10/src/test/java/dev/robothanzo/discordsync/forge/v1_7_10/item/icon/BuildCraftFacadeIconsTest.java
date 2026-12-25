@@ -251,10 +251,8 @@ class BuildCraftFacadeIconsTest {
         Box panel = spec.boxes().get(spec.boxes().size() - 1);
         assertThat(name(panel.layers(Face.SOUTH).get(0))).as("getIcon saw the signed metadata")
             .isEqualTo("gemmod:blocks/machine_negative");
-        assertThat(panel.layers(Face.UP).get(0).tint()).as("getRenderColor of the signed metadata, lit up by 1.32 on the top")
-            .isEqualTo(0x4387FF);
-        // and the sides are darker than the top by the facade's own lighting
-        assertThat(panel.layers(Face.SOUTH).get(0).tint() >> 16 & 0xFF).isLessThan(0x33);
+        assertThat(panel.layers(Face.UP).get(0).tint()).as("getRenderColor of the signed metadata").isEqualTo(0x3366FF);
+        assertThat(panel.layers(Face.SOUTH).get(0).tint()).isEqualTo(0x3366FF);
     }
 
     @Test

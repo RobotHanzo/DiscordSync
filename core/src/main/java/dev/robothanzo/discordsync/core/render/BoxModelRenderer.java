@@ -1,5 +1,6 @@
 package dev.robothanzo.discordsync.core.render;
 
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -7,7 +8,7 @@ import java.util.List;
  * special case of one unit box with three faces. Every output sample casts an orthographic ray into the scene and takes
  * the texel of the nearest surface it meets; texels that are (nearly) transparent are skipped so the ray carries on to
  * whatever is behind them, which is what makes hollow frames, panels with holes and glass work. Like
- * {@link IsometricCube} it supersamples 2x2 per output pixel.
+ * {@link IsometricCube} it takes one sample at the centre of each pixel, as the game does.
  *
  * <h2>Conventions</h2>
  *
@@ -43,8 +44,9 @@ import java.util.List;
  * {@code [1 - y1, 1 - y0]} for the vertical faces; {@link Part#texture(int, Texture, double, double, double, double)}
  * replaces it.
  *
- * <p><b>Shading</b> is vanilla's: up 1.0, south 0.8 and east 0.6, as {@link IsometricCube}. The faces vanilla never
- * shows here get the factors the game uses for world blocks: down 0.5, north 0.8 (like south) and west 0.6 (like east).
+ * <p><b>Shading</b> is that of the game's inventory, as {@link IsometricCube}: up 1.0 (see
+ * {@link IsometricCube#TOP_TINT_LIGHT}), south 0.637 and east 0.435. The faces this view never shows get what the same
+ * two lights make of them: down 0.4, north 0.746 and west 0.722.
  *
  * <p><b>Output</b> is clipped to the {@code size x size} square at the canvas origin, even when a scaled model
  * would overflow the slot.
@@ -58,12 +60,14 @@ public final class BoxModelRenderer {
     public static final int SOUTH = 3;
     public static final int WEST = 4;
     public static final int EAST = 5;
+    /** The light of a {@link Quad} that glows: drawn as bright as its texture. */
+    public static final int UNLIT = 6;
 
     /** Texels with less alpha than this (out of 255) are skipped, so the ray goes on to the surface behind them. */
     static final int MIN_ALPHA = 8;
 
-    private static final double[] LIGHT = {0.5, IsometricCube.TOP_LIGHT, 0.8, IsometricCube.LEFT_LIGHT, 0.6,
-        IsometricCube.RIGHT_LIGHT};
+    private static final double[] LIGHT = {0.4, IsometricCube.TOP_LIGHT, 0.7459, IsometricCube.LEFT_LIGHT, 0.7216,
+        IsometricCube.RIGHT_LIGHT, 1.0};
 
     /** Components of the unit vector along which the viewer looks (towards the viewer: +K, +1/2, +K). */
     private static final double TOWARDS_VIEWER_HORIZONTAL = Math.sqrt(0.375);
@@ -124,6 +128,104 @@ public final class BoxModelRenderer {
     }
 
     /**
+     * A flat four-cornered surface, drawn from either side as the triangles {@code (0, 1, 3)} and {@code (1, 2, 3)}
+     * (the diagonal pictures drawn by the game show) and lit as one of the six faces of a box. Where it is squeezed to
+     * more than one texel a pixel its texture is mipmapped, as the game's is.
+     */
+    public static final class Quad {
+        private static final int[][] TRIANGLES = {{0, 1, 3}, {1, 2, 3}};
+
+        private final double[][] corners;
+        private final Texture texture;
+        private final int light;
+
+        /**
+         * @param light   the face ({@link #DOWN}..{@link #EAST}) whose lighting it gets, or {@link #UNLIT}
+         * @param corners four of {@code {x, y, z, u, v}}: a point of block space and the texture position drawn there
+         */
+        public Quad(Texture texture, int light, double[]... corners) {
+            this.texture = texture;
+            this.light = light;
+            this.corners = corners;
+        }
+
+        /**
+         * Where the ray {@code origin + t * direction} meets the surface.
+         *
+         * @param uv receives the texture position there and which of the two triangles it is in
+         * @return {@code t}, or {@code NaN} when it misses
+         */
+        private double hit(double[] origin, double[] direction, double[] uv) {
+            for (int triangle = 0; triangle < 2; triangle++) {
+                double[] a = corners[TRIANGLES[triangle][0]];
+                double[] b = corners[TRIANGLES[triangle][1]];
+                double[] c = corners[TRIANGLES[triangle][2]];
+                double[] ab = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+                double[] ac = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+                double[] p = cross(direction, ac);
+                double det = dot(ab, p);
+                if (Math.abs(det) < EXTENT_EPSILON) {
+                    continue; // edge on, or two corners in one place
+                }
+                double[] from = {origin[0] - a[0], origin[1] - a[1], origin[2] - a[2]};
+                double[] q = cross(from, ab);
+                double s = dot(from, p) / det;
+                double r = dot(direction, q) / det;
+                if (s >= -EXTENT_EPSILON && r >= -EXTENT_EPSILON && s + r <= 1 + EXTENT_EPSILON) {
+                    uv[0] = a[3] + s * (b[3] - a[3]) + r * (c[3] - a[3]);
+                    uv[1] = a[4] + s * (b[4] - a[4]) + r * (c[4] - a[4]);
+                    uv[2] = triangle;
+                    return dot(ac, q) / det;
+                }
+            }
+            return Double.NaN;
+        }
+
+        /**
+         * The mipmap level of a triangle: the base 2 logarithm of the texels a pixel along the screen axis that has
+         * more of them, as OpenGL has it.
+         */
+        private double level(int triangle, int size, double scale, double tx, double ty, double tz) {
+            double[][] at = new double[3][];
+            double[][] on = new double[3][];
+            for (int i = 0; i < 3; i++) {
+                on[i] = corners[TRIANGLES[triangle][i]];
+                at[i] = project(on[i][0], on[i][1], on[i][2], scale, tx, ty, tz);
+            }
+            double x1 = (at[1][0] - at[0][0]) * size;
+            double y1 = (at[1][1] - at[0][1]) * size;
+            double x2 = (at[2][0] - at[0][0]) * size;
+            double y2 = (at[2][1] - at[0][1]) * size;
+            double det = x1 * y2 - x2 * y1;
+            if (Math.abs(det) < EXTENT_EPSILON) {
+                return 0;
+            }
+            double u1 = (on[1][3] - on[0][3]) * texture.width();
+            double u2 = (on[2][3] - on[0][3]) * texture.width();
+            double v1 = (on[1][4] - on[0][4]) * texture.height();
+            double v2 = (on[2][4] - on[0][4]) * texture.height();
+            double across = Math.hypot((u1 * y2 - u2 * y1) / det, (v1 * y2 - v2 * y1) / det);
+            double down = Math.hypot((u2 * x1 - u1 * x2) / det, (v2 * x1 - v1 * x2) / det);
+            return Math.max(0, Math.log(Math.max(across, down)) / Math.log(2));
+        }
+
+        /** The lit color at a texture position, {@code 0} where the texture is clear. */
+        private int color(double[] uv, double level) {
+            int color = texture.sample(Math.max(0.0, Math.min(BELOW_ONE, uv[0])),
+                Math.max(0.0, Math.min(BELOW_ONE, uv[1])), level);
+            return (color >>> 24) < MIN_ALPHA ? 0 : Canvas.shade(color, LIGHT[light]);
+        }
+
+        private static double[] cross(double[] a, double[] b) {
+            return new double[] {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+        }
+
+        private static double dot(double[] a, double[] b) {
+            return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        }
+    }
+
+    /**
      * Where a point of block space lands in the slot under a model transform, in the unit of the slot (x right, y down,
      * both {@code 0..1} for something that fits).
      *
@@ -152,37 +254,27 @@ public final class BoxModelRenderer {
      * @param tx    the model transform {@code p = scale * (q + (tx, ty, tz))}, see the class comment
      */
     public static void draw(Canvas canvas, int size, List<Part> parts, double scale, double tx, double ty, double tz) {
+        draw(canvas, size, parts, Collections.<Quad>emptyList(), scale, tx, ty, tz);
+    }
+
+    /** As above, with quads among the boxes. */
+    public static void draw(Canvas canvas, int size, List<Part> parts, List<Quad> quads, double scale, double tx,
+                            double ty, double tz) {
         if (!(scale > 0) || Double.isInfinite(scale)) {
             throw new IllegalArgumentException("The model scale must be positive: " + scale);
         }
         if (Double.isNaN(tx + ty + tz) || Double.isInfinite(tx + ty + tz)) {
             throw new IllegalArgumentException("The model translation must be finite");
         }
-        Scene scene = new Scene(parts, scale, tx, ty, tz);
-        if (scene.count == 0) {
+        Scene scene = new Scene(parts, quads, size, scale, tx, ty, tz);
+        if (scene.count == 0 && scene.quads.length == 0) {
             return;
         }
         for (int py = 0; py < size; py++) {
             for (int px = 0; px < size; px++) {
-                long a = 0;
-                long r = 0;
-                long g = 0;
-                long b = 0;
-                for (int sy = 0; sy < 2; sy++) {
-                    for (int sx = 0; sx < 2; sx++) {
-                        double nx = (px + 0.25 + 0.5 * sx) / size;
-                        double ny = (py + 0.25 + 0.5 * sy) / size;
-                        int color = scene.colorAt(nx, ny);
-                        int alpha = color >>> 24;
-                        a += alpha;
-                        r += (long) (color >> 16 & 0xFF) * alpha;
-                        g += (long) (color >> 8 & 0xFF) * alpha;
-                        b += (long) (color & 0xFF) * alpha;
-                    }
-                }
-                if (a > 0) {
-                    int rgb = (int) (r / a) << 16 | (int) (g / a) << 8 | (int) (b / a);
-                    canvas.blend(px, py, (int) (a / 4) << 24 | rgb);
+                int color = scene.colorAt((px + 0.5) / size, (py + 0.5) / size);
+                if (color >>> 24 != 0) {
+                    canvas.blend(px, py, color);
                 }
             }
         }
@@ -196,11 +288,15 @@ public final class BoxModelRenderer {
         private final double ty;
         private final double tz;
         private int count;
+        private final Quad[] quads;
         private final double[] hitDepth;
         private final int[] hitKey;
+        private final double[][] quadLevel; // by quad and triangle: its mipmap level
+        private final int[] quadColor; // by quad, at the current position
         private final int[] colors;
+        private final double[] uv = new double[3];
 
-        Scene(List<Part> all, double scale, double tx, double ty, double tz) {
+        Scene(List<Part> all, List<Quad> added, int size, double scale, double tx, double ty, double tz) {
             this.scale = scale;
             this.tx = tx;
             this.ty = ty;
@@ -213,9 +309,17 @@ public final class BoxModelRenderer {
                 }
             }
             this.parts = kept;
-            this.hitDepth = new double[2 * count];
-            this.hitKey = new int[2 * count];
-            this.colors = new int[2 * count];
+            this.quads = added.toArray(new Quad[0]);
+            this.hitDepth = new double[2 * count + quads.length];
+            this.hitKey = new int[2 * count + quads.length];
+            this.quadColor = new int[quads.length];
+            this.quadLevel = new double[quads.length][2];
+            for (int i = 0; i < quads.length; i++) {
+                for (int triangle = 0; triangle < 2; triangle++) {
+                    quadLevel[i][triangle] = quads[i].level(triangle, size, scale, tx, ty, tz);
+                }
+            }
+            this.colors = new int[2 * count + quads.length];
         }
 
         /** The color seen at a position of the slot, {@code 0} (clear) where nothing is. */
@@ -259,6 +363,18 @@ public final class BoxModelRenderer {
                     hitKey[hits++] = i * 6 + back;
                 }
             }
+            if (quads.length > 0) {
+                double[] origin = {q0x, q0y, q0z};
+                double[] direction = {dx, dy, dz};
+                for (int j = 0; j < quads.length; j++) {
+                    double depth = quads[j].hit(origin, direction, uv);
+                    if (!Double.isNaN(depth)) {
+                        quadColor[j] = quads[j].color(uv, quadLevel[j][(int) uv[2]]);
+                        hitDepth[hits] = depth;
+                        hitKey[hits++] = count * 6 + j;
+                    }
+                }
+            }
             if (hits == 0) {
                 return 0;
             }
@@ -267,8 +383,9 @@ public final class BoxModelRenderer {
             // Walk from the nearest surface to the farthest; stop at the first opaque texel.
             int layers = 0;
             for (int h = 0; h < hits; h++) {
-                int color = texel(hitKey[h] / 6, hitKey[h] % 6, q0x + hitDepth[h] * dx, q0y + hitDepth[h] * dy,
-                    q0z + hitDepth[h] * dz);
+                int color = hitKey[h] >= count * 6 ? quadColor[hitKey[h] - count * 6]
+                    : texel(hitKey[h] / 6, hitKey[h] % 6, q0x + hitDepth[h] * dx, q0y + hitDepth[h] * dy,
+                        q0z + hitDepth[h] * dz);
                 int alpha = color >>> 24;
                 if (alpha < MIN_ALPHA) {
                     continue;

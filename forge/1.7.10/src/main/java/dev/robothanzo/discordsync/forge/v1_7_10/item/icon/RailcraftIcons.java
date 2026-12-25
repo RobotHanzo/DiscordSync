@@ -8,11 +8,36 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
+import java.util.Collections;
 import java.util.List;
 
 /** Advanced Railcraft tanks choose each inventory face from a texture sheet. */
 final class RailcraftIcons {
+    private static final String POST = "Railcraft:post.metal";
+    private static final String BRICK = "Railcraft:brick.";
+
     private RailcraftIcons() {
+    }
+
+    /**
+     * The texture of a block whose icons a client cuts out of one sheet: a metal post takes the tile of its colour, a
+     * brick the tile of its variant. {@code null} for any other block, or when the sheet is not among the mod's files.
+     */
+    static IconSpec sheet(String registry, int meta, List<ModTextures.Root> roots) {
+        boolean post = registry.equals(POST);
+        if (!post && !registry.startsWith(BRICK)) {
+            return null;
+        }
+        int tiles = post ? 16 : 6;
+        String name = post ? "post.metal.painted" : "brick." + registry.substring(BRICK.length());
+        for (ModTextures.Root root : roots) {
+            List<String> found = root.find("blocks", "railcraft:" + name, Collections.<String>emptyList());
+            if (!found.isEmpty()) {
+                Layer face = Layer.tile(tiles, 1, meta >= 0 && meta < tiles ? meta : 0, found.get(0));
+                return IconSpec.cube(face, face, face);
+            }
+        }
+        return null;
     }
 
     static IconSpec tank(Block block, String registry, int meta, List<ModTextures.Root> roots) {

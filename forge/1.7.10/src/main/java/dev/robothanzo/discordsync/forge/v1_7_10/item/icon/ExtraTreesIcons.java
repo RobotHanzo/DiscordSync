@@ -83,7 +83,7 @@ final class ExtraTreesIcons {
     private static IconSpec plankIcon(Object plank, ClassLoader loader) throws ReflectiveOperationException {
         Class<?> type = Class.forName(PACKAGE + "IPlankType", false, loader);
         ItemStack source = (ItemStack) type.getMethod("getStack").invoke(plank);
-        return source == null ? null : ItemIcons.resolve(source, true);
+        return source == null ? null : ItemIcons.faces(source, true);
     }
 
     private static Layer wood(String path, List<ModTextures.Root> roots) {

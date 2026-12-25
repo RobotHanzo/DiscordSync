@@ -30,7 +30,7 @@ import java.util.zip.ZipFile;
  *
  * <p>A slim pack (format 2) also says {@code "format": 2} there and carries {@value #RECIPES_ENTRY}: it leaves out the
  * pictures that DiscordSync can draw at run time, and the recipes tell how to draw the ones that need more than the
- * item's own data. Versions that predate pack formats refuse a ZIP with that file (they accept no other asset than
+ * item's own data. Format 3 is the same for a pack that leaves out more. Versions that predate pack formats refuse a ZIP with that file (they accept no other asset than
  * inventory PNGs), so even a direct link to a slim pack cannot give them a pack with holes.
  */
 final class InventoryIconPack {
@@ -40,8 +40,14 @@ final class InventoryIconPack {
     static final String PREVIOUS_NAME = FILE_NAME + ".previous";
     static final String METADATA = "discordsync-pack.json";
     /**
+     * From this format on, a slim pack keeps only the pictures that cannot be drawn to match the game (up to 2 it also
+     * kept ones that could), so its picture of an item is shown rather than one drawn from textures.
+     */
+    static final int ONLY_UNDRAWABLE_FORMAT = 3;
+    /**
      * The newest pack format this version understands. Format 1 is a pack of captured PNGs; format 2 is a slim pack that
-     * relies on DiscordSync drawing the omitted pictures at run time and may carry {@value #RECIPES_ENTRY}. Raise it
+     * relies on DiscordSync drawing the omitted pictures at run time and may carry {@value #RECIPES_ENTRY}; format 3 is
+     * a slim pack that also leaves out what takes the models added since (chests, round microblocks and the like). Raise it
      * only together with the code that makes the new format work, and list packs of that format in the pack list's
      * {@code "packs2"} array (see {@link IconPackManifest}).
      *
@@ -52,7 +58,7 @@ final class InventoryIconPack {
      * this one together with the code that can draw it. Reusing a format number for a slimmer pack would show blank
      * icons on the builds that stop short of it.
      */
-    static final int SUPPORTED_FORMAT = 2;
+    static final int SUPPORTED_FORMAT = 3;
     /** What a {@code "format"} that is not a positive whole number counts as: newer than any version understands. */
     static final int FORMAT_UNREADABLE = Integer.MAX_VALUE;
 

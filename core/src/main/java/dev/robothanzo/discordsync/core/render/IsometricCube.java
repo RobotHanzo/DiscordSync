@@ -2,8 +2,8 @@ package dev.robothanzo.discordsync.core.render;
 
 /**
  * Draws a block as the little isometric cube the inventory shows: a top face and two side faces, each a texture
- * mapped onto a parallelogram. Every output pixel looks up which face it lies on and takes the texel from there
- * (with 2x2 supersampling so the silhouette is not jagged), which needs no 3D library.
+ * mapped onto a parallelogram. Every output pixel looks up which face lies on its centre and takes the texel from
+ * there, as the game's rasteriser does: no smoothing, so that the picture is the one a client shows.
  *
  * <p>The proportions are the game's own. {@code RenderItem} scales a unit cube by 10, turns it 45 degrees around the
  * vertical axis, tilts it 30 degrees towards the viewer and centres it in the 16 pixel slot, so it is not a square
@@ -23,10 +23,21 @@ package dev.robothanzo.discordsync.core.render;
  */
 public final class IsometricCube {
 
-    /** Vanilla lights the top fully and the two visible sides at 80 % and 60 %. */
+    /*
+     * The light of the inventory, not of blocks in the world: two fixed lights (ambient 0.4 and 0.6 diffuse each, what
+     * RenderHelper.enableGUIStandardItemLighting sets up) light a face looking up 1.32, south 0.637 and east 0.435
+     * times its colour. The captured pictures of a client show exactly these.
+     */
+
+    /**
+     * The light of the top face. It is more than 1, and OpenGL clamps the lit colour before it multiplies the texture by
+     * it: it only brightens a tint. So whoever composes a top face multiplies the tints of its layers by this, and the
+     * texture itself is drawn as it is.
+     */
+    public static final double TOP_TINT_LIGHT = 1.32;
     static final double TOP_LIGHT = 1.0;
-    static final double LEFT_LIGHT = 0.8;
-    static final double RIGHT_LIGHT = 0.6;
+    static final double LEFT_LIGHT = 0.6365755;
+    static final double RIGHT_LIGHT = 0.4347021;
 
     /** The cube's scale in the game, and the slot it is drawn into, both in pixels. */
     static final double SCALE = 10.0;
@@ -52,25 +63,9 @@ public final class IsometricCube {
         double edge = EDGE * h;
         for (int py = 0; py < size; py++) {
             for (int px = 0; px < size; px++) {
-                long a = 0;
-                long r = 0;
-                long g = 0;
-                long b = 0;
-                for (int sy = 0; sy < 2; sy++) {
-                    for (int sx = 0; sx < 2; sx++) {
-                        double nx = (px + 0.25 + 0.5 * sx) / size;
-                        double ny = (py + 0.25 + 0.5 * sy) / size;
-                        int color = colorAt(nx, ny, topY, h, edge, top, left, right);
-                        int alpha = color >>> 24;
-                        a += alpha;
-                        r += (long) (color >> 16 & 0xFF) * alpha;
-                        g += (long) (color >> 8 & 0xFF) * alpha;
-                        b += (long) (color & 0xFF) * alpha;
-                    }
-                }
-                if (a > 0) {
-                    int rgb = (int) (r / a) << 16 | (int) (g / a) << 8 | (int) (b / a);
-                    canvas.blend(px, py, (int) (a / 4) << 24 | rgb);
+                int color = colorAt((px + 0.5) / size, (py + 0.5) / size, topY, h, edge, top, left, right);
+                if (color >>> 24 != 0) {
+                    canvas.blend(px, py, color);
                 }
             }
         }

@@ -32,13 +32,6 @@ final class ExtraUtilitiesMicroblockIcons {
     /** The colour of the vanilla foliage colour map at (0.5, 1.0), which a microblock of leaves is multiplied with. */
     static final int LEAVES_COLOUR = 0x5BAB46;
 
-    /**
-     * Whether the sphere is drawn too. The jacket, fence and wall come within a few levels of the captured pictures; the
-     * sphere does not (its facets are smoothed into slices, and the lit east patch cannot be as bright as the game's),
-     * so it is left to the captured picture while the icon pack still has one. Set this when the pack drops the spheres.
-     */
-    static final boolean DRAW_SPHERES = false;
-
     private ExtraUtilitiesMicroblockIcons() {
     }
 
@@ -156,9 +149,24 @@ final class ExtraUtilitiesMicroblockIcons {
      */
     static IconSpec resolve(ItemStack stack, boolean modIcons) {
         int shape = stack.getItemDamage();
-        if (!MicroblockModels.isShape(shape) || shape == MicroblockModels.SPHERE && !DRAW_SPHERES) {
+        if (!MicroblockModels.isShape(shape)) {
             return null;
         }
+        MicroblockModels.Host host = host(stack, modIcons);
+        return host == null ? null : captured(MicroblockModels.model(shape, host));
+    }
+
+    /** ForgeMultipart's own microblocks name their material the same way. */
+    static IconSpec resolveForgePart(ItemStack stack, boolean modIcons) {
+        if (!MicroblockModels.isForgePart(stack.getItemDamage())) {
+            return null;
+        }
+        MicroblockModels.Host host = host(stack, modIcons);
+        return host == null ? null : captured(MicroblockModels.forgePart(stack.getItemDamage(), host));
+    }
+
+    /** The faces of the material in a microblock stack's NBT, or {@code null} when they are not known. */
+    private static MicroblockModels.Host host(ItemStack stack, boolean modIcons) {
         NBTTagCompound tag = stack.getTagCompound();
         if (tag == null || !tag.hasKey("mat", 8)) {
             return null;
@@ -167,8 +175,21 @@ final class ExtraUtilitiesMicroblockIcons {
         if (material == null || Item.getItemFromBlock(material.block) == null) {
             return null;
         }
-        IconSpec icon = ItemIcons.resolve(new ItemStack(material.block, 1, material.meta), modIcons);
-        return draw(shape, icon, material.variant, material.colour, material.block instanceof BlockLeaves);
+        IconSpec icon = ItemIcons.faces(new ItemStack(material.block, 1, material.meta), modIcons);
+        return host(icon, material.variant, material.colour, material.block instanceof BlockLeaves);
+    }
+
+    private static MicroblockModels.Host host(IconSpec blockIcon, MicroblockModels.Variant variant, int colour,
+                                              boolean foliage) {
+        MicroblockModels.Host host = MicroblockModels.Host.of(blockIcon, variant);
+        if (host == null) {
+            return null;
+        }
+        if (colour >= 0) {
+            return host.recoloured(colour);
+        }
+        // a microblock is multiplied with getBlockColor() of its block, not with the colour of its item
+        return foliage ? host.withBlockColour(LEAVES_COLOUR) : host;
     }
 
     /**
@@ -180,19 +201,15 @@ final class ExtraUtilitiesMicroblockIcons {
      *                of its item
      */
     static IconSpec draw(int shape, IconSpec blockIcon, MicroblockModels.Variant variant, int colour, boolean foliage) {
-        MicroblockModels.Host host = MicroblockModels.Host.of(blockIcon, variant);
-        if (host == null) {
-            return null;
-        }
-        if (colour >= 0) {
-            host = host.recoloured(colour);
-        } else if (foliage) {
-            // a microblock is multiplied with getBlockColor() of its block, not with the colour of its item
-            host = host.withBlockColour(LEAVES_COLOUR);
-        }
-        IconSpec model = MicroblockModels.model(shape, host);
-        // The captured picture of a microblock, where the pack has one, is what the previous release drew and stays
-        // exactly that; the model is for the pack that has none (the facades do the same).
+        MicroblockModels.Host host = host(blockIcon, variant, colour, foliage);
+        return host == null ? null : captured(MicroblockModels.model(shape, host));
+    }
+
+    /**
+     * The captured picture of a microblock, where the pack has one, is what the previous release drew and stays exactly
+     * that; the model is for the pack that has none (the facades do the same).
+     */
+    private static IconSpec captured(IconSpec model) {
         return model == null ? null : model.preferringFallback();
     }
 

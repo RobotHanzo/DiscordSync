@@ -80,4 +80,12 @@ public interface Platform {
     default Optional<AssetSource> modAssets() {
         return Optional.empty();
     }
+
+    /**
+     * What item icons are drawn from, given everything that is installed. An adapter can add textures that are in no
+     * file, such as the ones a mod paints on the client out of other textures.
+     */
+    default AssetSource withGeneratedAssets(AssetSource installed) {
+        return installed;
+    }
 }

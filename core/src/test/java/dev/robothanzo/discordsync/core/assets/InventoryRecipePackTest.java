@@ -132,13 +132,13 @@ class InventoryRecipePackTest {
 
         Texture machine = assets.library().get().texture(icon(11)).get();
         assertThat(machine.width()).isEqualTo(64);
-        // GregTech's lighting, the measured factor of each face on top of the view's own 100, 80 and 60 %
+        // the lighting of the game's inventory: 100, 63.7 and 43.5 %
         assertThat(machine.pixel(32, 16)).as("the top of the cube, unshaded").isEqualTo(0xFFFF0000);
         assertThat(machine.pixel(16, 40) >>> 24).isEqualTo(255);
-        assertThat(machine.pixel(16, 40) >> 16 & 0xFF).as("the left face, 80 % x its factor")
-            .isCloseTo((int) Math.round(255 * InventoryRecipes.LEFT_RELATIVE_LIGHT * 0.8), within(1));
-        assertThat(machine.pixel(48, 40) >> 16 & 0xFF).as("the right face, 60 % x its factor")
-            .isCloseTo((int) Math.round(255 * InventoryRecipes.RIGHT_RELATIVE_LIGHT * 0.6), within(1));
+        assertThat(machine.pixel(16, 40) >> 16 & 0xFF).as("the left face")
+            .isCloseTo((int) Math.round(255 * 0.637), within(1));
+        assertThat(machine.pixel(48, 40) >> 16 & 0xFF).as("the right face")
+            .isCloseTo((int) Math.round(255 * 0.435), within(1));
         assertThat(assets.library().get().texture(icon(12))).as("no recipe, no file").isEmpty();
     }
 

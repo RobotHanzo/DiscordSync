@@ -59,10 +59,8 @@ import java.util.regex.Pattern;
  * top rhombus, (1, 0) at the back corner, (0, 1) at the front one and (1, 1) at the right one. The left and right
  * textures are upright. A {@code box} is given in model space and is turned with the cube.
  *
- * <p><b>Lighting</b> is not part of a recipe. The view lights the faces 100, 80 and 60 % as for any block; GregTech's
- * inventory renderer lights them differently, so this scales each face by {@link #TOP_RELATIVE_LIGHT}, {@link #LEFT_RELATIVE_LIGHT} and
- * {@link #RIGHT_RELATIVE_LIGHT} first (they are the measured ratio to the view's own lighting). This is only done here: the
- * view itself is the one every other block and facade is drawn with.
+ * <p><b>Lighting</b> is not part of a recipe: the view lights the faces as the game's inventory does, and the tints of
+ * the top face are brightened first (see {@link #TOP_RELATIVE_LIGHT}).
  *
  * <p>One instance belongs to one library: it reads the file from it on first use (once, however many threads ask at
  * the same time) and reads it again if it is ever asked by another library, so a replaced pack is never answered from
@@ -79,53 +77,19 @@ public final class InventoryRecipes implements TextureLibrary.Synthesizer {
     static final int SIZE = 64;
 
     /**
-     * How much lighter than {@link IsometricCube}'s own 100 % the top face of a GregTech inventory picture is; the
-     * factor of the <em>tints</em> of the top face's layers (a layer without a tint is white and stays as it is). See
-     * {@link #LEFT_RELATIVE_LIGHT} and {@link #RIGHT_RELATIVE_LIGHT} for the sides.
+     * The light of the top face of an inventory picture, the factor of the <em>tints</em> of its layers: a layer's
+     * colour in the game is {@code texture x min(1, tint x light)} per colour channel, so a light above 1 brightens a
+     * tint and leaves an untinted (white) layer as it is (see {@link IsometricCube#TOP_TINT_LIGHT}).
      *
-     * <p>GregTech's inventory pictures are lit differently from the view every other block is drawn with, and the
-     * captures that recipes replace show it. These three factors are the lighting of the captures measured relative to
-     * the view's (100 % top, 80 % left, 60 % right), so that a recipe drawn with the view and these factors looks like
-     * its capture. The model: a layer's colour in the capture is {@code texture x min(1, tint x light)} per colour
-     * channel, {@code light} depending on the face and the tint white for a layer without one (a lit vertex colour,
-     * clamped by the graphics hardware). Drawn here as {@code texture x tint x (the view's 1.0, 0.8 or 0.6)}, what makes
-     * the two equal is the factor {@code light / (the view's lighting)}: on the top it multiplies each tint, with the
-     * clamp (it brightens, which only shows for a tint: an untinted layer is white times 1.32, clamped, white); on the
-     * sides it multiplies the finished face (it only darkens, so nothing clamps and scaling the face is scaling each of
-     * its layers).
-     *
-     * <p><b>How they were fitted.</b> All recipes of the capture were drawn with the three factors 1 and every pixel
-     * that the capture and the drawing both draw opaque was compared, face by face (which face a pixel belongs to was
-     * taken from drawing the same recipes with white textures). 2,299 cube recipes (553 machine classes: machines,
-     * hatches, hulls, multiblock parts, frames, fluid pipes) and 1,102 box recipes (cables and pipes: 5 classes).
-     * <ul>
-     * <li>Left and right: the factor with the least mean absolute colour error over all pixels of the face (searched in
-     * steps of 0.0025) is 0.795 and 0.7275 for the cubes, the same for the 2,034 cubes without any tint, and 0.7975 and
-     * 0.730 for the boxes. The median of the captured/drawn ratio per machine is 0.7956 and 0.7260 (10th to 90th
-     * percentile 0.7925 to 0.7973 and 0.7241 to 0.7273), and in each of the 14 largest families of machines it lies
-     * between 0.792 and 0.808 and between 0.7225 and 0.7278. 0.796 and 0.727 stay within 0.08 of the least error of
-     * both kinds.</li>
-     * <li>Top: a layer without a tint is exact (the ratio is 1.000, at every percentile, for the 2,034 cubes without a
-     * tinted top layer, 2,027 of which have enough bright opaque pixels on the top to measure, and for the 77 boxes).
-     * For the 1,290 recipes with a tinted layer on the top (frames, fluid pipes, item pipes, cables) the factor on the
-     * tints with the least error is 1.32 in every family (frames, fluid pipes, cables, item pipes, GT++ pipes and
-     * cables) and for the median machine (25th to 90th percentile of machines: 1.31 to 1.32); the error of the top
-     * face of the 1,240 of them that are one single tinted layer (262 cubes, 978 boxes) fell from 20.0 to 5.0 (cubes)
-     * and from 19.7 to 1.25 (boxes). Without the clamp no factor fits that well (the error stays 2 to 5 times as
-     * large).</li>
-     * </ul>
-     *
-     * <p><b>What is left</b>, drawn with the factors, over all 3,401 recipes: the mean absolute colour error of a
-     * picture (0..255) has a median of 3.4, a 90th percentile of 6.3 and a maximum of 14.9 (22.2 / 26.7 / 34.0 for the
-     * cubes before). It is bigger where a texture is animated (the capture shows whichever frame it caught, this the
-     * first) or glows (GregTech draws glow layers without lighting): median 2.9 for the 2,377 recipes with neither, 4.2
-     * for animated ones, 4.5 for glowing ones and 4.8 for both. See scripts/recipe-render-report.py to measure it.
+     * <p>Measured on 2,299 captured cubes and 1,102 captured boxes of GregTech: an untinted top is exact, and for the
+     * 1,290 with a tinted layer on top the factor with the least error is 1.32 in every family; the sides are those of
+     * the view (the fit for them was within 0.1 percent of its lights).
      */
-    public static final double TOP_RELATIVE_LIGHT = 1.32;
-    /** The left face relative to the view's 80 %: the whole face is multiplied by this (see {@link #TOP_RELATIVE_LIGHT}). */
-    public static final double LEFT_RELATIVE_LIGHT = 0.796;
-    /** The right face relative to the view's 60 %: the whole face is multiplied by this (see {@link #TOP_RELATIVE_LIGHT}). */
-    public static final double RIGHT_RELATIVE_LIGHT = 0.727;
+    public static final double TOP_RELATIVE_LIGHT = IsometricCube.TOP_TINT_LIGHT;
+    /** What the finished left face is multiplied by on top of the view's own light: nothing. */
+    public static final double LEFT_RELATIVE_LIGHT = 1.0;
+    /** The same for the right face. */
+    public static final double RIGHT_RELATIVE_LIGHT = 1.0;
 
     /**
      * The largest recipes file that is read: 4 MiB (the real one, for all of GregTech's machines and pipes, is 0.4 MB).
@@ -310,7 +274,8 @@ public final class InventoryRecipes implements TextureLibrary.Synthesizer {
         for (int i = 0; i < face.size(); i++) {
             IconSpec.Layer layer = face.get(i);
             int tint = layer.tint();
-            if (tint < 0) {
+            // A tile of a sheet keeps its place only as it is.
+            if (tint < 0 || layer.columns() != 1 || layer.rows() != 1) {
                 continue;
             }
             int scaled = scale(tint >> 16 & 0xFF, light) << 16 | scale(tint >> 8 & 0xFF, light) << 8
@@ -321,7 +286,7 @@ public final class InventoryRecipes implements TextureLibrary.Synthesizer {
             if (result == null) {
                 result = new ArrayList<IconSpec.Layer>(face);
             }
-            result.set(i, IconSpec.Layer.tinted(scaled, layer.candidates().toArray(new String[0])));
+            result.set(i, layer.withTint(scaled));
         }
         return result == null ? face : result;
     }

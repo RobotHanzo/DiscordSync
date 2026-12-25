@@ -413,6 +413,10 @@ public final class IconSpec {
         private final int columns;
         private final int rows;
         private final int tile;
+        private final int turns;
+        private final double greyGain;
+        /** Bit 0: flipped left to right; bit 1: top to bottom. */
+        private final int mirror;
 
         private Layer(String[] candidates, int tint) {
             this(candidates, tint, 1, 1, 0);
@@ -424,6 +428,20 @@ public final class IconSpec {
             this.columns = columns;
             this.rows = rows;
             this.tile = tile;
+            this.turns = 0;
+            this.greyGain = 0;
+            this.mirror = 0;
+        }
+
+        private Layer(Layer from, int tint, int turns, double greyGain, int mirror) {
+            this.mirror = mirror;
+            this.candidates = from.candidates;
+            this.tint = tint;
+            this.columns = from.columns;
+            this.rows = from.rows;
+            this.tile = from.tile;
+            this.turns = turns;
+            this.greyGain = greyGain;
         }
 
         /** An untinted layer; the first of the candidate textures that exists is used. */
@@ -442,6 +460,57 @@ public final class IconSpec {
                 throw new IllegalArgumentException("Tile index outside the texture sheet");
             }
             return new Layer(candidates, -1, columns, rows, tile);
+        }
+
+        /**
+         * The same layer with its picture turned a number of quarter turns, counter-clockwise as the picture is seen:
+         * after one, what was its right edge is its top edge. Turns add up.
+         */
+        public Layer turned(int quarters) {
+            return new Layer(this, tint, (turns + quarters) & 3, greyGain, mirror);
+        }
+
+        /**
+         * The same layer with its picture flipped, before any turn. Tinkers' shuriken is one blade drawn four times
+         * this way.
+         */
+        public Layer mirrored(boolean leftToRight, boolean topToBottom) {
+            return new Layer(this, tint, turns, greyGain, mirror ^ ((leftToRight ? 1 : 0) | (topToBottom ? 2 : 0)));
+        }
+
+        public boolean mirroredLeftToRight() {
+            return (mirror & 1) != 0;
+        }
+
+        public boolean mirroredTopToBottom() {
+            return (mirror & 2) != 0;
+        }
+
+        /**
+         * The same layer with its picture made grey before any tint, the brightness stretched: the brightest opaque
+         * texel is multiplied by {@code gain} (at most to white) and the darkest keeps its ratio to it. ExtraUtilities
+         * makes the textures of its coloured blocks this way.
+         */
+        public Layer greyed(double gain) {
+            if (!(gain > 0)) {
+                throw new IllegalArgumentException("The gain must be positive: " + gain);
+            }
+            return new Layer(this, tint, turns, gain, mirror);
+        }
+
+        /** The same layer with another multiplier, {@code 0xRRGGBB}. */
+        public Layer withTint(int rgb) {
+            return new Layer(this, rgb & 0xFFFFFF, turns, greyGain, mirror);
+        }
+
+        /** The gain of {@link #greyed}, or {@code 0} when the picture keeps its colours. */
+        public double greyGain() {
+            return greyGain;
+        }
+
+        /** How many quarter turns the picture is turned by, 0 to 3 (see {@link #turned}). */
+        public int turns() {
+            return turns;
         }
 
         public int columns() {
@@ -475,7 +544,65 @@ public final class IconSpec {
         public String toString() {
             String names = candidates.size() == 1 ? candidates.get(0) : candidates.toString();
             String color = tint < 0 ? names : names + "#" + Integer.toHexString(tint);
-            return columns == 1 && rows == 1 ? color : color + " (" + columns + "x" + rows + " tile " + tile + ")";
+            String cut = columns == 1 && rows == 1 ? color : color + " (" + columns + "x" + rows + " tile " + tile + ")";
+            String flipped = mirror == 0 ? cut : cut + " mirrored " + mirror;
+            String turned = turns == 0 ? flipped : flipped + " turned " + turns;
+            return greyGain == 0 ? turned : turned + " grey";
+        }
+    }
+
+    /**
+     * A flat four-cornered surface of a {@link Kind#MODEL}, for shapes that boxes cannot make. It is drawn as the two
+     * triangles {@code (0, 1, 2)} and {@code (0, 2, 3)}, from either side, and lit like a face of a box whichever way
+     * it really leans.
+     */
+    public static final class Quad {
+        private final double[] corners; // x, y, z, u, v of each corner
+        private final Face light;
+        private final List<Layer> layers;
+
+        private Quad(double[] corners, Face light, List<Layer> layers) {
+            this.corners = corners;
+            this.light = light;
+            this.layers = layers;
+        }
+
+        /**
+         * @param light   the face whose lighting it gets, or {@code null} for one that glows: as bright as its texture
+         * @param layers  its texture, bottom first
+         * @param corners four of {@code {x, y, z, u, v}}: a point of block space and the texture position drawn there
+         */
+        public static Quad of(Face light, List<Layer> layers, double[]... corners) {
+            if (corners.length != 4) {
+                throw new IllegalArgumentException("A quad has four corners");
+            }
+            double[] flat = new double[20];
+            for (int i = 0; i < 4; i++) {
+                if (corners[i].length != 5) {
+                    throw new IllegalArgumentException("A corner is x, y, z, u, v");
+                }
+                finite(corners[i]);
+                System.arraycopy(corners[i], 0, flat, 5 * i, 5);
+            }
+            return new Quad(flat, light, Collections.unmodifiableList(new ArrayList<Layer>(layers)));
+        }
+
+        public Face light() {
+            return light;
+        }
+
+        public List<Layer> layers() {
+            return layers;
+        }
+
+        /** Corner {@code 0..3} as {@code {x, y, z, u, v}}. */
+        public double[] corner(int index) {
+            return Arrays.copyOfRange(corners, 5 * index, 5 * index + 5);
+        }
+
+        @Override
+        public String toString() {
+            return "quad " + light + Arrays.toString(corners) + layers;
         }
     }
 
@@ -485,18 +612,25 @@ public final class IconSpec {
     private final List<List<Layer>> faces;
     private final double cubeHeight;
     private final List<Box> boxes;
+    private final List<Quad> quads;
     private final Transform transform;
     private final List<Layer> fallback;
     private final boolean fallbackFirst;
+    private final String label;
+    private final int exact;
 
     private IconSpec(Kind kind, List<List<Layer>> faces, double cubeHeight) {
-        this(kind, faces, cubeHeight, Collections.<Box>emptyList(), Transform.DEFAULT, Collections.<Layer>emptyList(),
-            false);
+        this(kind, faces, cubeHeight, Collections.<Box>emptyList(), Collections.<Quad>emptyList(), Transform.DEFAULT,
+            Collections.<Layer>emptyList(), false, "", 0);
     }
 
-    private IconSpec(Kind kind, List<List<Layer>> faces, double cubeHeight, List<Box> boxes, Transform transform,
-                     List<Layer> fallback, boolean fallbackFirst) {
+    private IconSpec(Kind kind, List<List<Layer>> faces, double cubeHeight, List<Box> boxes, List<Quad> quads,
+                     Transform transform, List<Layer> fallback, boolean fallbackFirst, String label,
+                     int exact) {
+        this.exact = exact;
         this.kind = kind;
+        this.label = label;
+        this.quads = quads;
         this.faces = faces;
         this.cubeHeight = cubeHeight;
         this.boxes = boxes;
@@ -553,7 +687,7 @@ public final class IconSpec {
             throw new NullPointerException("transform");
         }
         return new IconSpec(Kind.MODEL, Collections.<List<Layer>>emptyList(), 1.0, Collections.unmodifiableList(copy),
-            transform, Collections.<Layer>emptyList(), false);
+            Collections.<Quad>emptyList(), transform, Collections.<Layer>emptyList(), false, "", 0);
     }
 
     /** A model made of boxes, drawn with the default transform. */
@@ -596,12 +730,52 @@ public final class IconSpec {
         if (changed == null) {
             throw new NullPointerException("transform");
         }
-        return new IconSpec(kind, faces, cubeHeight, boxes, changed, fallback, fallbackFirst);
+        return new IconSpec(kind, faces, cubeHeight, boxes, quads, changed, fallback, fallbackFirst, label, exact);
+    }
+
+    /** The same model with these quads drawn along with its boxes. Only a {@link Kind#MODEL} has them. */
+    public IconSpec withQuads(List<Quad> added) {
+        if (kind != Kind.MODEL) {
+            throw new IllegalStateException("Only a model has quads, this is " + kind);
+        }
+        return new IconSpec(kind, faces, cubeHeight, boxes,
+            Collections.unmodifiableList(new ArrayList<Quad>(added)), transform, fallback, fallbackFirst, label, exact);
+    }
+
+    /** The quads of a {@link Kind#MODEL}; empty for every other kind. */
+    public List<Quad> quads() {
+        return quads;
     }
 
     /** An inventory sprite used when the ordinary layers cannot be drawn. */
     public IconSpec withFallback(Layer sprite) {
-        return new IconSpec(kind, faces, cubeHeight, boxes, transform, Collections.singletonList(sprite), fallbackFirst);
+        return withFallback(sprite, 0);
+    }
+
+    /**
+     * {@link #withFallback(Layer)} for a sprite whose first candidates are the client's picture of exactly this item
+     * stack, data and all, and only the later ones a picture of a plainer one (see {@link #exactFallback()}).
+     *
+     * @param exactCandidates how many of the sprite's candidates are of exactly this stack
+     */
+    public IconSpec withFallback(Layer sprite, int exactCandidates) {
+        if (exactCandidates < 0 || exactCandidates > sprite.candidates().size()) {
+            throw new IllegalArgumentException("exact candidates: " + exactCandidates);
+        }
+        return new IconSpec(kind, faces, cubeHeight, boxes, quads, transform, Collections.singletonList(sprite),
+            fallbackFirst, label, exactCandidates);
+    }
+
+    /**
+     * The captured pictures of exactly this stack, as a sprite; empty when the fallback names none. Such a picture is
+     * what the client showed, shimmer and all.
+     */
+    public List<Layer> exactFallback() {
+        if (exact == 0) {
+            return Collections.emptyList();
+        }
+        List<String> names = fallback.get(0).candidates().subList(0, exact);
+        return Collections.singletonList(Layer.of(names.toArray(new String[0])));
     }
 
     /**
@@ -610,7 +784,7 @@ public final class IconSpec {
      * that must not win over the exact sprite.
      */
     public IconSpec preferringFallback() {
-        return new IconSpec(kind, faces, cubeHeight, boxes, transform, fallback, true);
+        return new IconSpec(kind, faces, cubeHeight, boxes, quads, transform, fallback, true, label, exact);
     }
 
     public List<Layer> fallback() {
@@ -622,11 +796,28 @@ public final class IconSpec {
         return fallbackFirst;
     }
 
+    /**
+     * The same icon with a number the item's own renderer writes over its picture, such as how much ammunition is left.
+     * It is not the stack size. It is written over the layers only: a captured sprite has it already.
+     */
+    public IconSpec withLabel(String text) {
+        if (text == null) {
+            throw new NullPointerException("text");
+        }
+        return new IconSpec(kind, faces, cubeHeight, boxes, quads, transform, fallback, fallbackFirst, text, exact);
+    }
+
+    /** What is written over the icon (see {@link #withLabel}); empty for nothing. */
+    public String label() {
+        return label;
+    }
+
     @Override
     public String toString() {
+        String written = label.isEmpty() ? "" : " \"" + label + "\"";
         if (kind == Kind.MODEL) {
-            return kind + "" + boxes + "@" + transform;
+            return kind + "" + boxes + (quads.isEmpty() ? "" : " " + quads) + "@" + transform + written;
         }
-        return kind + "" + faces + (kind == Kind.CUBE ? "@" + cubeHeight : "");
+        return kind + "" + faces + (kind == Kind.CUBE ? "@" + cubeHeight : "") + written;
     }
 }

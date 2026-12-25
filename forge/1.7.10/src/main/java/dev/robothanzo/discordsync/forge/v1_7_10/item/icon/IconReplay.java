@@ -8,6 +8,7 @@ import dev.robothanzo.discordsync.forge.v1_7_10.item.ghost.Ghost;
 import dev.robothanzo.discordsync.forge.v1_7_10.item.ghost.IconRegister;
 import dev.robothanzo.discordsync.forge.v1_7_10.item.ghost.IconSlots;
 import net.minecraft.block.Block;
+import net.minecraft.block.material.Material;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.IIcon;
@@ -208,6 +209,18 @@ final class IconReplay {
     // ------------------------------------------------------------------ blocks
 
     /**
+     * A server never loads the grass and foliage colour maps, so a block that reads its colour from one answers black.
+     * No block is really that colour: it gets what the maps hold for the inventory.
+     */
+    static int colourOfBlock(Block block, int colour) {
+        if (colour != 0) {
+            return colour;
+        }
+        Material material = block.getMaterial();
+        return material == Material.leaves || material == Material.vine ? ItemIcons.FOLIAGE : ItemIcons.GRASS;
+    }
+
+    /**
      * What a block shows in the inventory, from its own {@code getIcon(side, meta)}: a cube (top, left, right) when
      * {@code cube}, otherwise the flat picture a block item uses. {@code null} when it cannot be replayed.
      */
@@ -224,7 +237,7 @@ final class IconReplay {
         try {
             int tint = -1;
             if (replayed.blockColor != null) {
-                tint = (Integer) replayed.blockColor.invokeWithArguments(replayed.copy, meta);
+                tint = colourOfBlock(block, (Integer) replayed.blockColor.invokeWithArguments(replayed.copy, meta));
             }
             if (!cube) {
                 Picture flat = block(replayed, 2, meta, tint);

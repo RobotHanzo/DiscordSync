@@ -486,7 +486,8 @@ public final class AssetManager {
         }
 
         // A new library draws from the recipes of the pack as it is now: a replaced pack never keeps old recipes.
-        TextureLibrary built = new TextureLibrary(new LayeredAssetSource(layers), new InventoryRecipes(logger));
+        TextureLibrary built = new TextureLibrary(platform.withGeneratedAssets(new LayeredAssetSource(layers)),
+            new InventoryRecipes(logger), pack != null && pack.format >= InventoryIconPack.ONLY_UNDRAWABLE_FORMAT);
         String failure = null;
         try {
             built.font(); // fails when no pack at all provides the font

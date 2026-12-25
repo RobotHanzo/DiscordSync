@@ -36,6 +36,7 @@ public final class TextureLibrary {
     private final AssetSource source;
     private final Synthesizer synthesizer;
     private final Map<String, Optional<Texture>> cache = new LinkedHashMap<String, Optional<Texture>>(64, 0.75f, true);
+    private final boolean capturesFirst;
     private MinecraftFont font;
 
     public TextureLibrary(AssetSource source) {
@@ -44,8 +45,26 @@ public final class TextureLibrary {
 
     /** @param synthesizer what draws the textures that the pack has no file for, or {@code null} for none */
     public TextureLibrary(AssetSource source, Synthesizer synthesizer) {
+        this(source, synthesizer, false);
+    }
+
+    /**
+     * @param synthesizer   what draws the textures that the pack has no file for, or {@code null} for none
+     * @param capturesFirst whether the captured picture of an item is to be shown rather than one drawn from textures
+     *                      (see {@link #capturesFirst()})
+     */
+    public TextureLibrary(AssetSource source, Synthesizer synthesizer, boolean capturesFirst) {
         this.source = source;
         this.synthesizer = synthesizer;
+        this.capturesFirst = capturesFirst;
+    }
+
+    /**
+     * Whether the installed inventory icon pack holds only the pictures that cannot be drawn to match the game, so that
+     * its picture of an item wins over one drawn from textures.
+     */
+    public boolean capturesFirst() {
+        return capturesFirst;
     }
 
     /** The raw bytes of a file in the pack, e.g. {@code assets/minecraft/font/glyph_sizes.bin}. */
@@ -108,6 +127,10 @@ public final class TextureLibrary {
             ImageCodec.Pixels pixels = ImageCodec.decode(bytes.get(), 0, MAX_PIXELS);
             int w = pixels.width();
             int h = pixels.height();
+            // An animated sheet of tiles is a strip of square frames: the tiles are cut out of the first one.
+            if (columns == rows && columns > 1 && h > w && h % w == 0) {
+                h = w;
+            }
             if (columns != 1 || rows != 1) {
                 if (columns < 1 || rows < 1 || tile < 0 || tile / columns >= rows
                     || w % columns != 0 || h % rows != 0) {

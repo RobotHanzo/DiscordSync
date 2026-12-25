@@ -107,10 +107,24 @@ class ModelIconTest {
 
         ImageCodec.Pixels icon = icon(model);
 
-        // top 1.0, south 0.8 and east 0.6 of the same red, at the usual places of a 64 pixel cube
+        // top 1.0, south 0.637 and east 0.435 of the same red, at the usual places of a 64 pixel cube
         assertThat(icon.argb()[16 * 64 + 32]).isEqualTo(0xFFFF0000);
-        assertThat(icon.argb()[40 * 64 + 16]).isEqualTo(0xFFCC0000);
-        assertThat(icon.argb()[40 * 64 + 48]).isEqualTo(0xFF990000);
+        assertThat(icon.argb()[40 * 64 + 16]).isEqualTo(0xFFA20000);
+        assertThat(icon.argb()[40 * 64 + 48]).isEqualTo(0xFF6F0000);
+    }
+
+    @Test
+    void theTintOfAFaceThatLooksUpIsBrightenedAsTheInventoryLightsIt() throws Exception {
+        // 0x40 x 1.32 = 0x54 on top; the same layers on the sides are only darkened
+        IconSpec.Layer tinted = IconSpec.Layer.tinted(0x404040, layer("top").candidates().toArray(new String[0]));
+        for (IconSpec spec : new IconSpec[] {IconSpec.model(IconSpec.Box.unit().all(tinted)),
+            IconSpec.cube(tinted, tinted, tinted)}) {
+            ImageCodec.Pixels icon = icon(spec);
+
+            assertThat(icon.argb()[16 * 64 + 32]).as(spec.kind() + " top").isEqualTo(0xFF540000);
+            assertThat(icon.argb()[40 * 64 + 16]).as(spec.kind() + " left").isEqualTo(0xFF290000);
+            assertThat(icon.argb()[40 * 64 + 48]).as(spec.kind() + " right").isEqualTo(0xFF1C0000);
+        }
     }
 
     @Test
@@ -424,5 +438,27 @@ class ModelIconTest {
         assertThat(icon.argb()[0]).as("the slot is full").isNotZero();
         assertThat(icon.argb()[10 * icon.width() + 70]).as("above the count, right of the slot").isZero();
         assertThat(icon.argb()[70 * icon.width() + 10]).as("below the slot, left of the count").isZero();
+    }
+
+    // ------------------------------------------------------------------ flat quads
+
+    private static IconSpec sheetOnTop(IconSpec.Face light, String texture) {
+        return IconSpec.model().withQuads(Collections.singletonList(IconSpec.Quad.of(light,
+            Collections.singletonList(layer(texture)), new double[] {0, 1, 0, 0, 0}, new double[] {0, 1, 1, 0, 1},
+            new double[] {1, 1, 1, 1, 1}, new double[] {1, 1, 0, 1, 0})));
+    }
+
+    @Test
+    void aQuadLyingOnTheTopIsDrawnLikeTheTopFaceOfABox() throws Exception {
+        IconSpec box = IconSpec.model(IconSpec.Box.unit()
+            .face(IconSpec.Face.UP, Collections.singletonList(layer("pattern"))));
+
+        assertThat(icon(sheetOnTop(IconSpec.Face.UP, "pattern")).argb()).isEqualTo(icon(box).argb());
+    }
+
+    @Test
+    void aGlowingQuadKeepsTheColourOfItsTexture() throws Exception {
+        assertThat(icon(sheetOnTop(null, "right")).argb()).containsOnly(0, 0xFF0000FF);
+        assertThat(icon(sheetOnTop(IconSpec.Face.EAST, "right")).argb()).doesNotContain(0xFF0000FF);
     }
 }

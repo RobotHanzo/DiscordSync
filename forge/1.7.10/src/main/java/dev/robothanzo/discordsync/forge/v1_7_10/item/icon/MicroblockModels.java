@@ -4,13 +4,14 @@ import dev.robothanzo.discordsync.core.item.IconSpec;
 import dev.robothanzo.discordsync.core.item.IconSpec.Box;
 import dev.robothanzo.discordsync.core.item.IconSpec.Face;
 import dev.robothanzo.discordsync.core.item.IconSpec.Layer;
+import dev.robothanzo.discordsync.core.item.IconSpec.Quad;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 /**
- * The shapes of ExtraUtilities' microblocks as {@linkplain IconSpec.Kind#MODEL box models}, from the faces of the block
+ * The shapes of ForgeMultipart's ({@link #forgePart}) and ExtraUtilities' microblocks as {@linkplain IconSpec.Kind#MODEL box models}, from the faces of the block
  * a microblock is cut from. Nothing in here touches Minecraft, so the geometry can be tested on its own.
  *
  * <p>The numbers are those of the mod's own inventory renderer ({@code com.rwtema.extrautils.multipart.microblock},
@@ -27,7 +28,7 @@ import java.util.List;
  *       {@code 0.625..1});</li>
  *   <li>{@link #WALL} (2): the post {@code (0.25, 0, 0.25)-(0.75, 1, 0.75)} and the north and south arms
  *       {@code (0.3125, 0, 0)-(0.6875, 0.8125, 0.25)} and {@code (0.3125, 0, 0.75)-(0.6875, 0.8125, 1)};</li>
- *   <li>{@link #SPHERE} (3): a faceted barrel, see {@link #sphere}.</li>
+ *   <li>{@link #SPHERE} (3): a faceted barrel, which boxes cannot make: see {@link #sphere}.</li>
  * </ul>
  *
  * <p>Only the three faces that look towards the viewer are given layers (up, south, east): the game culls the others, so
@@ -35,14 +36,7 @@ import java.util.List;
  * block for its icons, so the host faces are the ones its inventory icon already has: the top, the south face (left) and
  * the east face (right).
  *
- * <h2>Shading</h2>
- * A block item is lit by the game's fixed fixture of two lights (ambient 0.4, 0.6 diffuse each, what
- * {@code RenderHelper.enableGUIStandardItemLighting} sets up), which makes a face looking up 1.32, south 0.637 and east
- * 0.435 times as bright as its colour (OpenGL clamps the lit colour of a vertex, not the factor, so a tinted top can come
- * out brighter than the texture's own grey); it was checked against the captured pictures to within 1 percent. That is
- * not the 1.0/0.8/0.6 of {@link dev.robothanzo.discordsync.core.render.BoxModelRenderer}, so each face's layers are
- * tinted with the ratio of the two. A white (untinted) layer cannot be made brighter than the renderer's own 1.0/0.6,
- * which is why a sphere's east patch (see {@link #sphere}) stays a little too dark on an untinted host.
+ * <p>The core lights the faces of a box as the game's inventory does, so the faces of a block are passed on as they are.
  */
 final class MicroblockModels {
 
@@ -68,56 +62,6 @@ final class MicroblockModels {
          * overlay pinned to the top of the cuboid.
          */
         GRASS
-    }
-
-    // ------------------------------------------------------------------ the light
-
-    /** What {@code BoxModelRenderer} multiplies the up, south and east faces with. */
-    private static final double UP_RENDERED = 1.0;
-    private static final double SOUTH_RENDERED = 0.8;
-    private static final double EAST_RENDERED = 0.6;
-
-    /** What the game's inventory lighting makes of the up, south and east faces of a block item. */
-    static final double UP_LIGHT = lighting(0, 1, 0);
-    static final double SOUTH_LIGHT = lighting(0, 0, 1);
-    static final double EAST_LIGHT = lighting(1, 0, 0);
-    /** The lit factor of the lateral patch the sphere calls east, which the mod lights as the west one (its own mix-up). */
-    static final double EAST_PATCH_LIGHT = lighting(-1, 0, 0);
-
-    /**
-     * The factor {@code RenderHelper.enableGUIStandardItemLighting} gives a surface of the given normal in block space,
-     * seen through the inventory view (tilt 210 degrees around X, then -45 around Y, z mirrored). Light 0 shines from
-     * {@code (0.2, 1, -0.7)} and light 1 from {@code (-0.2, 1, 0.7)}, both after the rotations the game sets them under
-     * ({@code -30} around Y, {@code 165} around X); the ambient is 0.4 and each light adds 0.6 times the cosine. It can
-     * come to more than 1.
-     */
-    static double lighting(double nx, double ny, double nz) {
-        double[] normal = mirrorZ(rotateX(rotateY(new double[] {nx, ny, nz}, -45), 210));
-        double sum = 0.4;
-        for (double[] light : new double[][] {{0.2, 1.0, -0.7}, {-0.2, 1.0, 0.7}}) {
-            double length = Math.sqrt(light[0] * light[0] + light[1] * light[1] + light[2] * light[2]);
-            double[] eye = rotateY(rotateX(new double[] {light[0] / length, light[1] / length, light[2] / length}, 165), -30);
-            double normalLength = Math.sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
-            double cos = (normal[0] * eye[0] + normal[1] * eye[1] + normal[2] * eye[2]) / normalLength;
-            sum += 0.6 * Math.max(0.0, cos);
-        }
-        return sum;
-    }
-
-    private static double[] rotateX(double[] v, double degrees) {
-        double c = Math.cos(Math.toRadians(degrees));
-        double s = Math.sin(Math.toRadians(degrees));
-        return new double[] {v[0], c * v[1] - s * v[2], s * v[1] + c * v[2]};
-    }
-
-    private static double[] rotateY(double[] v, double degrees) {
-        double c = Math.cos(Math.toRadians(degrees));
-        double s = Math.sin(Math.toRadians(degrees));
-        return new double[] {c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]};
-    }
-
-    private static double[] mirrorZ(double[] v) {
-        return new double[] {v[0], v[1], -v[2]};
     }
 
     // ------------------------------------------------------------------ the faces of the host
@@ -178,18 +122,6 @@ final class MicroblockModels {
             return hasColour(top) || hasColour(left) || hasColour(right);
         }
 
-        List<Layer> litUp(List<Layer> layers) {
-            return shade(layers, UP_LIGHT / UP_RENDERED);
-        }
-
-        List<Layer> litSouth(List<Layer> layers) {
-            return shade(layers, SOUTH_LIGHT / SOUTH_RENDERED);
-        }
-
-        List<Layer> litEast(List<Layer> layers) {
-            return shade(layers, EAST_LIGHT / EAST_RENDERED);
-        }
-
         @Override
         public String toString() {
             return "host(top=" + top + ", left=" + left + ", right=" + right + ", " + variant + ")";
@@ -209,6 +141,9 @@ final class MicroblockModels {
         if (host == null) {
             return null;
         }
+        if (shape == SPHERE) {
+            return IconSpec.model(Collections.<Box>emptyList()).withQuads(sphere(host));
+        }
         List<Box> boxes = new ArrayList<Box>();
         switch (shape) {
             case PIPE_JACKET:
@@ -220,11 +155,56 @@ final class MicroblockModels {
             case WALL:
                 wall(boxes, host);
                 break;
-            case SPHERE:
-                sphere(boxes, host);
-                break;
             default:
                 return null;
+        }
+        return IconSpec.model(boxes);
+    }
+
+    // ------------------------------------------------------------------ ForgeMultipart's own parts
+
+    /** The kinds of part, the high byte of the item damage of {@code ForgeMicroblock:microblock}. */
+    static final int FACE = 0;
+    static final int HOLLOW_FACE = 1;
+    static final int CORNER = 2;
+    static final int EDGE = 3;
+
+    /** Whether an item damage value is a ForgeMultipart part: a known kind and a thickness of 1, 2 or 4 eighths. */
+    static boolean isForgePart(int damage) {
+        int size = damage & 0xFF;
+        return damage >= 0 && damage >> 8 <= EDGE && (size == 1 || size == 2 || size == 4);
+    }
+
+    /**
+     * A part as its item shows it, centred in the block: a cover, panel or slab is a plate that many eighths thick, the
+     * hollow kind has a hole of half the width in it, a corner is a cube and an edge a post of that many eighths across.
+     * The mod only moves the part to the middle, so its faces are still cut from where the item's part sits: a plate at
+     * the south side, a corner in the lower north-west one, an edge up the north-west one.
+     */
+    static IconSpec forgePart(int damage, Host host) {
+        if (host == null || !isForgePart(damage)) {
+            return null;
+        }
+        double size = (damage & 0xFF) / 8.0;
+        double lo = 0.5 - size / 2;
+        double hi = 0.5 + size / 2;
+        List<Box> boxes = new ArrayList<Box>();
+        double south = 1 - size - lo;
+        switch (damage >> 8) {
+            case FACE:
+                skin(boxes, host, 0, 0, lo, 1, 1, hi, 0, 0, south);
+                break;
+            case HOLLOW_FACE:
+                skin(boxes, host, 0, 0, lo, 1, 0.25, hi, 0, 0, south);
+                skin(boxes, host, 0, 0.75, lo, 1, 1, hi, 0, 0, south);
+                skin(boxes, host, 0, 0.25, lo, 0.25, 0.75, hi, 0, 0, south);
+                skin(boxes, host, 0.75, 0.25, lo, 1, 0.75, hi, 0, 0, south);
+                break;
+            case CORNER:
+                skin(boxes, host, lo, lo, lo, hi, hi, hi, -lo, -lo, -lo);
+                break;
+            default:
+                skin(boxes, host, lo, 0, lo, hi, 1, hi, -lo, 0, -lo);
         }
         return IconSpec.model(boxes);
     }
@@ -236,8 +216,7 @@ final class MicroblockModels {
         skin(out, host, 0.2, 0.25, 0.25, 0.8, 0.75, 0.75);
         // The wool is drawn with the faces 0..3 (down, up, north, south) masked: only the two ends are left, and the
         // west one faces away.
-        List<Layer> wool = shade(Collections.singletonList(Layer.of(WOOL)), EAST_LIGHT / EAST_RENDERED);
-        out.add(Box.of(0.1995, 0.4, 0.4, 0.8005, 0.6, 0.6).face(Face.EAST, wool));
+        out.add(Box.of(0.1995, 0.4, 0.4, 0.8005, 0.6, 0.6).face(Face.EAST, Collections.singletonList(Layer.of(WOOL))));
     }
 
     /** {@code PartFence.renderItem}: partCuboids[0], renderCuboids1[2], [3], renderCuboids2[2], [3]. */
@@ -260,78 +239,84 @@ final class MicroblockModels {
 
     /** Radius of the sphere (PartSphere.r). */
     private static final double RADIUS = 0.375;
-    /** The squash of its poles (PartSphere.h): the rings sit at +-h/2 of the radius. */
+    /** The squash of its poles (PartSphere.h): the flat caps start at h / 2 of the radius. */
     private static final double SQUASH = 1.35;
-    /** Half the height of the shape: the rows of facets stop at {@code h / 2 * r}. */
-    static final double HALF_HEIGHT = RADIUS * SQUASH / 2.0;
-    /** Circumradius of the horizontal octagon at the equator and at the two flat caps. */
-    static final double EQUATOR_RADIUS = RADIUS;
-    static final double CAP_RADIUS = RADIUS * Math.sqrt(1.0 - SQUASH * SQUASH / 4.0);
-    /**
-     * The arms of a slice that fill the octagon's corners that the square leaves out: a bar of half-width
-     * {@link #ARM_HALF_WIDTH} of the radius reaching {@link #ARM_REACH} of it, which is as far out as the octagon's edge
-     * is on average along the bar.
-     */
-    static final double ARM_HALF_WIDTH = 0.38;
-    static final double ARM_REACH = 0.92;
-    /** Slabs per half of the barrel; the mod's own number of facet rows is 2 per half. */
-    static final int SLABS_PER_HALF = 4;
+    /** The axes of a patch: out of it, along its texture from right to left, and up. */
+    private static final int[][] SOUTH_PATCH = {{0, 0, 1}, {-1, 0, 0}, {0, 1, 0}};
+    private static final int[][] EAST_PATCH = {{1, 0, 0}, {0, 0, 1}, {0, 1, 0}};
+    private static final int[][] TOP_CAP = {{0, 1, 0}, {0, 0, -1}, {1, 0, 0}};
 
     /**
-     * {@code PartSphere.renderItem}: a barrel of eight-sided slices (circumradius {@link #CAP_RADIUS} at the flat top and
-     * bottom, {@link #EQUATOR_RADIUS} at the equator, linear in between) with a flat octagonal cap at each end. A box
-     * cannot be an octagon, so each horizontal slice becomes a square through four of the octagon's vertices plus a bar on
-     * every axis out to {@link #ARM_REACH} of the radius; the slices are {@link #SLABS_PER_HALF} per half. Each slice
-     * shows the whole of the host's side texture across the width of the facet it stands for, and the squashed height of
-     * the whole facet row across the whole shape, as the mod maps it.
-     *
-     * <p>The mod lights each of its four lateral patches with one normal (and the patch it calls east with the normal of
-     * west, a mix-up of its own), so the surface is flat-shaded: {@link #SOUTH_LIGHT} and {@link #EAST_PATCH_LIGHT}.
-     * The treads of the upper half's staircase, which a smooth surface would not have, are drawn with the side texture
-     * and the mean of the two.
+     * {@code PartSphere.renderItem}: a barrel with a shallow eight-sided cap. The viewer sees the cap (the host's top)
+     * and the two by two facets of the south and east patches (its left and right faces), each lit flat: the top as up,
+     * the south as south, and the east one as west, which is a mix-up of the mod's own. Which way each picture lies on
+     * its patch is as the captured pictures of the items show it.
      */
-    private static void sphere(List<Box> out, Host host) {
-        int slabs = 2 * SLABS_PER_HALF;
-        double slab = 2.0 * HALF_HEIGHT / slabs;
-        List<Layer> south = shade(host.left, SOUTH_LIGHT / SOUTH_RENDERED);
-        List<Layer> east = shade(host.right, EAST_PATCH_LIGHT / EAST_RENDERED);
-        List<Layer> tread = shade(host.left, (SOUTH_LIGHT + EAST_PATCH_LIGHT) / 2.0);
-        List<Layer> cap = host.litUp(host.top);
-        for (int i = 0; i < slabs; i++) {
-            double y0 = 0.5 - HALF_HEIGHT + i * slab;
-            double y1 = y0 + slab;
-            double mid = (y0 + y1) / 2.0 - 0.5;
-            double radius = EQUATOR_RADIUS - (EQUATOR_RADIUS - CAP_RADIUS) * Math.abs(mid) / HALF_HEIGHT;
-            double square = radius / Math.sqrt(2.0);
-            double reach = radius * ARM_REACH;
-            double bar = radius * ARM_HALF_WIDTH;
-            // v of the side texture at the top and the bottom of this slice (v = 0 at the top of the shape)
-            double v0 = (0.5 + HALF_HEIGHT - y1) / (2.0 * HALF_HEIGHT);
-            double v1 = (0.5 + HALF_HEIGHT - y0) / (2.0 * HALF_HEIGHT);
-            List<Layer> up = i == slabs - 1 ? cap : tread;
-            sphereSlice(out, up, south, east, 0.5 - square, y0, 0.5 - square, 0.5 + square, y1, 0.5 + square, 0, 1, v0, v1);
-            sphereSlice(out, up, south, east, 0.5 - reach, y0, 0.5 - bar, 0.5 + reach, y1, 0.5 + bar, 0.25, 0.75, v0, v1);
-            sphereSlice(out, up, south, east, 0.5 - bar, y0, 0.5 - reach, 0.5 + bar, y1, 0.5 + reach, 0.25, 0.75, v0, v1);
+    private static List<Quad> sphere(Host host) {
+        List<Quad> quads = new ArrayList<Quad>();
+        for (int i = 0; i < 8; i++) {
+            double u = i / 8.0;
+            facet(quads, Face.UP, host.top, capCorner(u, 0), capCorner(u, 1), capCorner(u + 0.125, 1),
+                capCorner(u + 0.125, 0));
         }
+        for (int i = 0; i < 4; i++) {
+            double u = (i & 1) * 0.5;
+            double v = (i >> 1) * 0.5;
+            facet(quads, Face.SOUTH, host.left, sideCorner(SOUTH_PATCH, u + 0.5, v),
+                sideCorner(SOUTH_PATCH, u + 0.5, v + 0.5), sideCorner(SOUTH_PATCH, u, v + 0.5),
+                sideCorner(SOUTH_PATCH, u, v));
+            facet(quads, Face.WEST, host.right, sideCorner(EAST_PATCH, u + 0.5, v),
+                sideCorner(EAST_PATCH, u + 0.5, v + 0.5), sideCorner(EAST_PATCH, u, v + 0.5),
+                sideCorner(EAST_PATCH, u, v));
+        }
+        return quads;
     }
 
-    /**
-     * One box of the sphere. {@code u0..u1} is the part of the side texture's width it shows (the centre bars show the
-     * middle half), {@code v0..v1} the part of its height; its cap is the middle part of the top texture.
-     */
-    private static void sphereSlice(List<Box> out, List<Layer> up, List<Layer> south, List<Layer> east, double x0,
-                                    double y0, double z0, double x1, double y1, double z1, double u0, double u1,
-                                    double v0, double v1) {
-        Box box = Box.of(x0, y0, z0, x1, y1, z1).face(Face.UP, up).face(Face.SOUTH, south).face(Face.EAST, east);
-        // A face seen from outside shows the texture from left to right: south +X, east -Z.
-        box = box.uv(Face.SOUTH, u0, v0, u1, v1).uv(Face.EAST, 1 - u0, v0, 1 - u1, v1);
-        // The cap: the texture is stretched across the whole octagon. The bars show the part of it they cover.
-        double w = CAP_RADIUS / Math.sqrt(2.0);
-        double cu0 = Math.max(0, Math.min(1, 0.5 + (x0 - 0.5) / (2 * w)));
-        double cu1 = Math.max(0, Math.min(1, 0.5 + (x1 - 0.5) / (2 * w)));
-        double cv0 = Math.max(0, Math.min(1, 0.5 + (z0 - 0.5) / (2 * w)));
-        double cv1 = Math.max(0, Math.min(1, 0.5 + (z1 - 0.5) / (2 * w)));
-        out.add(box.uv(Face.UP, cu0, cv0, cu1, cv1));
+    private static double[] sideCorner(int[][] patch, double u, double v) {
+        double y = (v - 0.5) * SQUASH;
+        double across = Math.sin((u - 0.5) * Math.PI / 2) * Math.sqrt(1 - y * y);
+        double out = Math.sqrt(Math.max(0, 1 - across * across - y * y));
+        return corner(patch, out, across, y, 1 - u, 1 - v);
+    }
+
+    /** A point of the cap: {@code turn} of the way round, {@code reach} 0 for the pole and 1 for the rim. */
+    private static double[] capCorner(double turn, double reach) {
+        double p = Math.cos(2 * Math.PI * turn) * reach;
+        double q = Math.sin(2 * Math.PI * turn) * reach;
+        // the texture is a square: its picture of the circle is stretched out to the corners
+        double slope = Math.abs(p) < 1e-12 || Math.abs(q) < 1e-12 ? 0 : Math.min(Math.abs(p / q), Math.abs(q / p));
+        double stretch = Math.sqrt(1 + slope * slope);
+        double rim = Math.sqrt(1 - SQUASH * SQUASH / 4);
+        double across = p * rim;
+        double along = q * rim;
+        return corner(TOP_CAP, Math.sqrt(1 - across * across - along * along), across, along, (1 + stretch * p) / 2,
+            (1 - stretch * q) / 2);
+    }
+
+    private static double[] corner(int[][] axes, double a, double b, double c, double u, double v) {
+        double[] corner = {0.5, 0.5, 0.5, u, v};
+        for (int i = 0; i < 3; i++) {
+            corner[i] += RADIUS * (axes[0][i] * a + axes[1][i] * b + axes[2][i] * c);
+        }
+        return corner;
+    }
+
+    /** Adds a facet of the sphere if its outside faces the viewer, as the game culls the others. */
+    private static void facet(List<Quad> out, Face light, List<Layer> layers, double[]... c) {
+        double[] one = {c[2][0] - c[0][0], c[2][1] - c[0][1], c[2][2] - c[0][2]};
+        double[] other = {c[3][0] - c[1][0], c[3][1] - c[1][1], c[3][2] - c[1][2]};
+        double[] normal = {one[1] * other[2] - one[2] * other[1], one[2] * other[0] - one[0] * other[2],
+            one[0] * other[1] - one[1] * other[0]};
+        double outwards = 0;
+        double towardsViewer = 0;
+        double[] view = {Math.sqrt(0.375), 0.5, Math.sqrt(0.375)};
+        for (int i = 0; i < 3; i++) {
+            outwards += normal[i] * (c[0][i] + c[1][i] + c[2][i] + c[3][i] - 2);
+            towardsViewer += normal[i] * view[i];
+        }
+        if (outwards * towardsViewer > 0) {
+            out.add(Quad.of(light, layers, c));
+        }
     }
 
     // ------------------------------------------------------------------ one cuboid with a host's faces
@@ -342,37 +327,69 @@ final class MicroblockModels {
      */
     private static void skin(List<Box> out, Host host, double x0, double y0, double z0, double x1, double y1,
                              double z1) {
+        skin(out, host, x0, y0, z0, x1, y1, z1, 0, 0, 0);
+    }
+
+    /** As above, for a cuboid drawn {@code (dx, dy, dz)} away from where its faces are cut. */
+    private static void skin(List<Box> out, Host host, double x0, double y0, double z0, double x1, double y1,
+                             double z1, double dx, double dy, double dz) {
         switch (host.variant) {
             case GRASS: {
-                Box base = Box.of(x0, y0, z0, x1, y1, z1).face(Face.UP, host.litUp(host.top))
-                    .face(Face.SOUTH, host.litSouth(baseLayers(host.left)))
-                    .face(Face.EAST, host.litEast(baseLayers(host.right)));
-                out.add(base);
+                Box base = Box.of(x0, y0, z0, x1, y1, z1).face(Face.UP, host.top)
+                    .face(Face.SOUTH, baseLayers(host.left))
+                    .face(Face.EAST, baseLayers(host.right));
+                out.add(cut(base, dx, dy, dz));
                 List<Layer> south = overlayLayers(host.left);
                 List<Layer> east = overlayLayers(host.right);
                 if (!south.isEmpty() || !east.isEmpty()) {
                     Box fringe = Box.of(x0, y0, z0, x1, y1, z1);
                     if (!south.isEmpty()) {
-                        fringe = fringe.face(Face.SOUTH, host.litSouth(south));
+                        fringe = fringe.face(Face.SOUTH, south);
                     }
                     if (!east.isEmpty()) {
-                        fringe = fringe.face(Face.EAST, host.litEast(east));
+                        fringe = fringe.face(Face.EAST, east);
                     }
-                    out.add(pinned(fringe, x0, y0, z0, x1, y1, z1));
+                    out.add(pinned(fringe, x0 + dx, y0, z0 + dz, x1 + dx, y1, z1 + dz));
                 }
                 return;
             }
             case PINNED_SIDES:
-                out.add(pinned(plain(host, x0, y0, z0, x1, y1, z1), x0, y0, z0, x1, y1, z1));
+                out.add(pinned(cut(plain(host, x0, y0, z0, x1, y1, z1), dx, dy, dz),
+                    x0 + dx, y0, z0 + dz, x1 + dx, y1, z1 + dz));
                 return;
             default:
-                out.add(plain(host, x0, y0, z0, x1, y1, z1));
+                out.add(cut(plain(host, x0, y0, z0, x1, y1, z1), dx, dy, dz));
         }
     }
 
+    /**
+     * ForgeMultipart's renderer cuts a face by where the cuboid is in the block: {@code u} is {@code x}, or
+     * {@code 1 - z} on the east (which differs from a vanilla block off centre), {@code v} is {@code z} or {@code 1 - y}.
+     */
+    private static Box cut(Box box, double dx, double dy, double dz) {
+        double x0 = box.x0() + dx;
+        double x1 = box.x1() + dx;
+        double z0 = box.z0() + dz;
+        double z1 = box.z1() + dz;
+        double top = 1 - box.y1() - dy;
+        double bottom = 1 - box.y0() - dy;
+        Box out = box;
+        // only where it differs from the crop the core would take anyway
+        if (dx != 0 || dz != 0) {
+            out = out.uv(Face.UP, x0, z0, x1, z1);
+        }
+        if (dx != 0 || dy != 0) {
+            out = out.uv(Face.SOUTH, x0, top, x1, bottom);
+        }
+        if (dy != 0 || dz != 0 || Math.abs(box.z0() + box.z1() - 1) > 1e-9) {
+            out = out.uv(Face.EAST, 1 - z1, top, 1 - z0, bottom);
+        }
+        return out;
+    }
+
     private static Box plain(Host host, double x0, double y0, double z0, double x1, double y1, double z1) {
-        return Box.of(x0, y0, z0, x1, y1, z1).face(Face.UP, host.litUp(host.top))
-            .face(Face.SOUTH, host.litSouth(host.left)).face(Face.EAST, host.litEast(host.right));
+        return Box.of(x0, y0, z0, x1, y1, z1).face(Face.UP, host.top)
+            .face(Face.SOUTH, host.left).face(Face.EAST, host.right);
     }
 
     /** The side faces of a box cut from the top of the texture instead of from the height they have in the block. */
@@ -435,7 +452,7 @@ final class MicroblockModels {
             } else if (rgb < 0) {
                 out.add(Layer.of(layer.candidates().toArray(new String[0])));
             } else {
-                out.add(Layer.tinted(rgb, layer.candidates().toArray(new String[0])));
+                out.add(layer.withTint(rgb));
             }
         }
         return out;
@@ -444,31 +461,8 @@ final class MicroblockModels {
     private static List<Layer> recolour(List<Layer> layers, int rgb) {
         List<Layer> out = new ArrayList<Layer>();
         for (Layer layer : layers) {
-            out.add(Layer.tinted(rgb, layer.candidates().toArray(new String[0])));
+            out.add(layer.withTint(rgb)); // a painted block's texture is greyed first, and stays so
         }
         return out;
-    }
-
-    /**
-     * Multiplies the tint of every layer by a factor (clamping each channel at 255, as OpenGL does with a lit colour), so
-     * that the face comes out brighter or darker. An untinted layer counts as white.
-     */
-    static List<Layer> shade(List<Layer> layers, double factor) {
-        if (Math.abs(factor - 1.0) < 0.0001) {
-            return layers;
-        }
-        List<Layer> out = new ArrayList<Layer>();
-        for (Layer layer : layers) {
-            if (layer.columns() != 1 || layer.rows() != 1) {
-                out.add(layer); // a tile of a sheet has no tint to scale
-                continue;
-            }
-            int tint = layer.tint() < 0 ? 0xFFFFFF : layer.tint();
-            int r = Math.min(255, (int) Math.round((tint >> 16 & 0xFF) * factor));
-            int g = Math.min(255, (int) Math.round((tint >> 8 & 0xFF) * factor));
-            int b = Math.min(255, (int) Math.round((tint & 0xFF) * factor));
-            out.add(Layer.tinted(r << 16 | g << 8 | b, layer.candidates().toArray(new String[0])));
-        }
-        return Collections.unmodifiableList(out);
     }
 }

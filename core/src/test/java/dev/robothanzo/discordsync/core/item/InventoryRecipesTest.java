@@ -471,21 +471,21 @@ class InventoryRecipesTest {
 
         Texture drawn = library.texture(machine(61)).get();
 
-        // the left face is lit at 80 %: gray 0x80 becomes 0x66; the markers sit in its four corners, upright
+        // the left face is lit at 63.7 %: gray 0x80 becomes 0x51; the markers sit in its four corners, upright
         double hw = 10 * Math.sqrt(0.5) / 16;
         double hd = hw / 2;
         double edge = 10 * Math.sqrt(0.75) / 16;
         double top = 0.5 - (2 * hd + edge) / 2;
         double[] u = {0.125, 0.875, 0.125, 0.875};
         double[] v = {0.125, 0.125, 0.875, 0.875};
-        int[] expected = {0xFFCC0000, 0xFF00CC00, 0xFF0000CC, 0xFFCCCC00};
+        int[] expected = {0xFFA20000, 0xFF00A200, 0xFF0000A2, 0xFFA2A200};
         String[] where = {"upper left", "upper right", "lower left", "lower right"};
         for (int i = 0; i < 4; i++) {
             int x = (int) Math.floor(64 * (0.5 - hw + u[i] * hw));
             int y = (int) Math.floor(64 * (top + hd + u[i] * hd + v[i] * edge));
             assertThat(drawn.pixel(x, y)).as(where[i] + " of the left face").isEqualTo(expected[i]);
         }
-        assertThat(drawn.pixel(16, 40)).as("middle of the left face").isEqualTo(0xFF666666);
+        assertThat(drawn.pixel(16, 40)).as("middle of the left face").isEqualTo(0xFF515151);
     }
 
     @Test
@@ -827,25 +827,25 @@ class InventoryRecipesTest {
     @Test
     void theMeasuredFactorsAreWhatTheirJavadocSays() {
         assertThat(InventoryRecipes.TOP_RELATIVE_LIGHT).isBetween(1.30, 1.34);
-        assertThat(InventoryRecipes.LEFT_RELATIVE_LIGHT).isBetween(0.79, 0.80);
-        assertThat(InventoryRecipes.RIGHT_RELATIVE_LIGHT).isBetween(0.72, 0.73);
+        // the view lights the sides as the game does, so a recipe adds nothing to them
+        assertThat(InventoryRecipes.LEFT_RELATIVE_LIGHT).isEqualTo(1.0);
+        assertThat(InventoryRecipes.RIGHT_RELATIVE_LIGHT).isEqualTo(1.0);
     }
 
     @Test
-    void theSidesAreScaledByTheirFactorsAndTheTopOfAnUntintedTextureIsNot() {
+    void theSidesAreLitAsTheGameLightsThemAndTheTopOfAnUntintedTextureIsNot() {
         solidTextures();
         String recipe = line(MACHINES, 70, "", "cube;1.0;test:blocks/solid_red;test:blocks/solid_green;test:blocks/solid_blue");
         Texture plain = library(recipe).texture(machine(70)).get();
         Texture lit = litLibrary(recipe).texture(machine(70)).get();
 
-        // the view shades the sides 80 and 60 %: 200 becomes 160 and 120, the top stays as it is
-        assertThat(plain.pixel(32, 16)).as("plain top").isEqualTo(0xFFC80000);
-        assertThat(plain.pixel(16, 40)).as("plain left").isEqualTo(0xFF00A000);
-        assertThat(plain.pixel(48, 40)).as("plain right").isEqualTo(0xFF000078);
-        // the same, with the left face scaled by 0.796 and the right one by 0.727 first
-        assertThat(lit.pixel(32, 16)).as("lit top").isEqualTo(0xFFC80000);
-        assertThat(channel(lit.pixel(16, 40), 8)).as("lit left").isCloseTo((int) Math.round(200 * 0.796 * 0.8), within(1));
-        assertThat(channel(lit.pixel(48, 40), 0)).as("lit right").isCloseTo((int) Math.round(200 * 0.727 * 0.6), within(1));
+        // the game's inventory lights the sides 63.7 and 43.5 %: 200 becomes 127 and 87, the top stays as it is
+        assertThat(lit.pixel(32, 16)).as("top").isEqualTo(0xFFC80000);
+        assertThat(channel(lit.pixel(16, 40), 8)).as("left").isCloseTo((int) Math.round(200 * 0.637), within(1));
+        assertThat(channel(lit.pixel(48, 40), 0)).as("right").isCloseTo((int) Math.round(200 * 0.435), within(1));
+        // only the tints of the top differ from the recipe drawn with no lighting of its own
+        assertThat(lit.pixel(16, 40)).as("same left").isEqualTo(plain.pixel(16, 40));
+        assertThat(lit.pixel(48, 40)).as("same right").isEqualTo(plain.pixel(48, 40));
         assertThat(lit.pixel(16, 40) >>> 24).as("alpha").isEqualTo(255);
         assertThat(channel(lit.pixel(16, 40), 16) + channel(lit.pixel(16, 40), 0)).as("no other color appears").isZero();
         assertThat(channel(lit.pixel(48, 40), 16) + channel(lit.pixel(48, 40), 8)).isZero();
@@ -876,14 +876,12 @@ class InventoryRecipesTest {
         TextureLibrary lit = litLibrary(line("test:wire", 8, "",
             "box;0.0,0.25,0.25,1.0,0.75,0.75;test:blocks/solid_red;test:blocks/solid_green;test:blocks/solid_blue"));
         Texture drawn = lit.texture(name("test:wire", 8, "")).get();
-        int left = (int) Math.round(200 * 0.796 * 0.8);
-        int right = (int) Math.round(200 * 0.727 * 0.6);
+        int left = (int) Math.round(200 * 0.637);
+        int right = (int) Math.round(200 * 0.435);
 
         assertThat(count(drawn, 200, 200, 0, 0, 0, 0)).as("top").isPositive();
         assertThat(count(drawn, 0, 0, left - 1, left + 1, 0, 0)).as("left lit").isPositive();
         assertThat(count(drawn, 0, 0, 0, 0, right - 1, right + 1)).as("right lit").isPositive();
-        assertThat(count(drawn, 0, 0, 159, 161, 0, 0)).as("no left of the plain view").isZero();
-        assertThat(count(drawn, 0, 0, 0, 0, 119, 121)).as("no right of the plain view").isZero();
     }
 
     @Test

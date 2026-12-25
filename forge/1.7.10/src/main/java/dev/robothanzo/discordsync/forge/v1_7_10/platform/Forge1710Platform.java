@@ -1,5 +1,6 @@
 package dev.robothanzo.discordsync.forge.v1_7_10.platform;
 
+import dev.robothanzo.discordsync.forge.v1_7_10.item.icon.PaintedTextures;
 import dev.robothanzo.discordsync.forge.v1_7_10.chat.TextConverter;
 import dev.robothanzo.discordsync.forge.v1_7_10.command.CapturingCommandSender;
 import dev.robothanzo.discordsync.forge.v1_7_10.item.Forge1710Items;
@@ -179,6 +180,11 @@ public final class Forge1710Platform implements Platform {
         layers.add(new DirectoryAssetSource(Paths.get("config", "txloader", "load")));
         layers.add(new ClassLoaderAssetSource(Forge1710Platform.class.getClassLoader()));
         return Optional.<AssetSource>of(new LayeredAssetSource(layers));
+    }
+
+    @Override
+    public AssetSource withGeneratedAssets(AssetSource installed) {
+        return new PaintedTextures(installed, Forge1710Platform.class.getClassLoader());
     }
 
     public Forge1710Items items() {

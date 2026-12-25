@@ -74,6 +74,22 @@ class TextureLibraryTest {
     }
 
     @Test
+    void aTileOfAnAnimatedSheetComesFromItsFirstFrame() {
+        int[] strip = new int[4 * 8]; // two 4x4 frames; in the first, the bottom right quarter is green
+        for (int i = 0; i < strip.length; i++) {
+            strip[i] = i / 16 > 0 ? 0xFF0000FF : i % 4 >= 2 && i / 4 >= 2 ? 0xFF00FF00 : 0xFFFF0000;
+        }
+        TextureLibrary library = new TextureLibrary(new MemoryAssets().pixels("chisel:blocks/fan-v4", 4, 8, strip));
+
+        Texture tile = library.texture("chisel:blocks/fan-v4", 2, 2, 3).get();
+
+        assertThat(tile.width()).isEqualTo(2);
+        assertThat(tile.height()).isEqualTo(2);
+        assertThat(tile.pixel(0, 0)).isEqualTo(0xFF00FF00);
+        assertThat(tile.pixel(1, 1)).isEqualTo(0xFF00FF00);
+    }
+
+    @Test
     void aFileThatIsNotAPngIsJustMissing() {
         MemoryAssets assets = new MemoryAssets().add("assets/minecraft/textures/items/broken.png", new byte[] {1, 2, 3});
 

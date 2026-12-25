@@ -105,21 +105,41 @@ public final class ItemIcons {
         String registry = registryName.toString();
         IconSpec icon;
         try {
-            icon = resolve(stack, item, registry, modIcons);
+            icon = resolve(stack, item, registry, modIcons, true);
         } catch (RuntimeException | LinkageError e) {
             icon = IconSpec.none();
         }
         if (ModNames.namespace(registry).equals("minecraft")) {
             return icon;
         }
-        IconSpec withSprite = icon.withFallback(InventoryIconPaths.fallback(registry, stack));
+        // The names with the stack's data in them come first; the one without is of a plainer stack.
+        Layer sprite = InventoryIconPaths.fallback(registry, stack);
+        IconSpec withSprite = icon.withFallback(sprite, stack.hasTagCompound() ? sprite.candidates().size() - 1 : 1);
         // What the names of a machine block lead to is a stand-in; the client's own picture is the right one. So is
         // it for a lootbag, whose group pictures a modpack hands to its clients and a server may not have.
         return GregTechBlockIcons.isMachine(Block.getBlockFromItem(item)) || LootBagIcons.is(registry)
             ? withSprite.preferringFallback() : withSprite;
     }
 
-    private static IconSpec resolve(ItemStack stack, Item item, String registry, boolean modIcons) {
+    /**
+     * The faces of a block item as its block gives them (top, south, east), for drawing something else with them: a
+     * microblock or a fence made of the block. A block that is not a cube is not put into its shape either.
+     */
+    static IconSpec faces(ItemStack stack, boolean modIcons) {
+        Item item = stack.getItem();
+        Object registryName = Item.itemRegistry.getNameForObject(item);
+        if (registryName == null) {
+            return IconSpec.none();
+        }
+        try {
+            return resolve(stack, item, registryName.toString(), modIcons, false);
+        } catch (RuntimeException | LinkageError e) {
+            return IconSpec.none();
+        }
+    }
+
+    /** @param inventory whether a block is wanted as its own item shows it, or as its bare faces */
+    private static IconSpec resolve(ItemStack stack, Item item, String registry, boolean modIcons, boolean inventory) {
         int meta = stack.getItemDamage();
         if (LootBagIcons.is(registry)) {
             return LootBagIcons.resolve(meta);
@@ -130,10 +150,28 @@ public final class ItemIcons {
                 return facade;
             }
         }
+        if (Ae2FacadeIcons.is(registry)) {
+            IconSpec facade = Ae2FacadeIcons.resolve(stack, modIcons);
+            if (facade != null) {
+                return facade;
+            }
+        }
         if (ExtraUtilitiesMicroblockIcons.is(registry)) {
             IconSpec micro = ExtraUtilitiesMicroblockIcons.resolve(stack, modIcons);
             if (micro != null) {
                 return micro;
+            }
+        }
+        if (registry.equals("ForgeMicroblock:microblock")) {
+            IconSpec micro = ExtraUtilitiesMicroblockIcons.resolveForgePart(stack, modIcons);
+            if (micro != null) {
+                return micro;
+            }
+        }
+        if (EnderStorageIcons.is(registry)) {
+            IconSpec ender = EnderStorageIcons.resolve(registry, stack);
+            if (ender != null) {
+                return ender;
             }
         }
         Block block = Block.getBlockFromItem(item);
@@ -144,7 +182,15 @@ public final class ItemIcons {
             }
         }
         if (block != null && block != Blocks.air) {
-            return block(block, stack, registry, meta, textures(block.getClass(), registry), modIcons);
+            List<ModTextures.Root> roots = textures(block.getClass(), registry);
+            IconSpec faces = ColoredBlockIcons.paint(block, meta,
+                block(block, stack, registry, meta, roots, modIcons));
+            if (!inventory) {
+                return faces;
+            }
+            boolean turned = InventoryView.turned(block, registry);
+            IconSpec shaped = BlockShapes.apply(block, turned ? InventoryView.of(faces) : faces, turned);
+            return modIcons ? ChiselIcons.item(block, registry, meta, shaped, roots) : shaped;
         }
         return item(item, stack, registry, meta, textures(item.getClass(), registry), modIcons);
     }
@@ -253,6 +299,14 @@ public final class ItemIcons {
             }
         }
         if (modIcons) {
+            IconSpec glass = ColoredBlockIcons.connectedGlass(block, meta);
+            if (glass != null) {
+                return glass;
+            }
+            IconSpec chiselled = ChiselIcons.block(block, registry, meta, textures);
+            if (chiselled != null) {
+                return chiselled;
+            }
             IconSpec layered = GregTechBlockIcons.block(block, meta, textures);
             if (layered != null) {
                 return layered;
@@ -264,6 +318,10 @@ public final class ItemIcons {
             IconSpec tank = RailcraftIcons.tank(block, registry, meta, textures);
             if (tank != null) {
                 return tank;
+            }
+            IconSpec cut = RailcraftIcons.sheet(registry, meta, textures);
+            if (cut != null) {
+                return cut;
             }
             if (registry.equals("ProjRed|Illumination:projectred.illumination.lamp") && meta >= 0 && meta < 32) {
                 Layer lamp = Layer.of("projectred:blocks/lighting/lamp" + (meta < 16 ? "off/" : "on/") + (meta & 15));
@@ -281,8 +339,7 @@ public final class ItemIcons {
         if (flat) {
             guess = sprite(Layer.of(withSuffix(bases, textures, registry, raws, "")));
         } else {
-            // In the inventory the left face is the one towards the south (where machines have their front) and the
-            // right face the one towards the east.
+            // Top, south (where machines have their front) and east; InventoryView turns them for the inventory.
             guess = IconSpec.cube(
                 Collections.singletonList(Layer.of(withSuffix(bases, textures, registry, raws, "_top", ""))),
                 Collections.singletonList(Layer.of(withSuffix(bases, textures, registry, raws, "_front", "_front_off",
@@ -302,10 +359,11 @@ public final class ItemIcons {
     /** Vanilla blocks that do not follow the plain "one texture named after the block" rule; null for the others. */
     static IconSpec vanillaBlock(String name, int meta) {
         switch (name) {
+            // metadata 0, the block as an item, shows pores on every side
             case "red_mushroom_block":
-                return all("mushroom_block_skin_red", 1.0);
+                return all(meta == 0 ? "mushroom_block_inside" : "mushroom_block_skin_red", 1.0);
             case "brown_mushroom_block":
-                return all("mushroom_block_skin_brown", 1.0);
+                return all(meta == 0 ? "mushroom_block_inside" : "mushroom_block_skin_brown", 1.0);
             case "stone_button":
                 return all("stone", 0.25);
             case "wooden_button":
@@ -392,6 +450,10 @@ public final class ItemIcons {
             case "wooden_slab":
             case "double_wooden_slab":
                 return all("planks_" + at(WOOD, meta & 7), name.startsWith("double") ? 1.0 : 0.5);
+            // its front is towards the west, which the inventory shows on the left: given here as the east face
+            case "crafting_table":
+                return cube(face(b("crafting_table_top")), face(b("crafting_table_side")),
+                    face(b("crafting_table_front")), 1.0);
             case "furnace":
             case "lit_furnace":
                 return cube(face(b("furnace_top")), face(b("furnace_front_off")), face(b("furnace_side")), 1.0);
@@ -456,11 +518,16 @@ public final class ItemIcons {
             case "quartz_stairs":
                 return cube(face(b("quartz_block_top")), face(b("quartz_block_side")), face(b("quartz_block_side")),
                     1.0);
-            // Drawn by the game's entity renderers, which have no flat texture to show.
+            // Drawn by the game's entity renderer, from the sheet of its model.
             case "chest":
+                return IconSpec.model(ChestModel.boxes("minecraft:entity/chest/normal", 0));
             case "trapped_chest":
+                return IconSpec.model(ChestModel.boxes("minecraft:entity/chest/trapped", 0));
             case "ender_chest":
+                return IconSpec.model(ChestModel.boxes("minecraft:entity/chest/ender", 0));
             case "anvil":
+                return AnvilModel.of(meta);
+            // The bed is an item with a flat picture of its own; its block has none.
             case "bed":
                 return IconSpec.none();
             default:

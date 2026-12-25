@@ -232,9 +232,8 @@ class ExtraUtilitiesMicroblockIconsTest {
     void aMaterialsOwnColourTintsEverything() {
         IconSpec icon = ExtraUtilitiesMicroblockIcons.draw(2, STONE, Variant.PLAIN, 0x336699, false);
         Layer top = icon.boxes().get(0).layers(Face.UP).get(0);
-        // white * 0x336699 * the light of the top
-        assertThat(top.tint() >> 16 & 0xFF).isGreaterThan(0x33).isLessThanOrEqualTo(0xFF);
-        assertThat(top.tint() & 0xFF).isGreaterThan(top.tint() >> 16 & 0xFF);
+        // white * 0x336699 (the core lights it)
+        assertThat(top.tint()).isEqualTo(0x336699);
     }
 
     @Test
@@ -246,9 +245,8 @@ class ExtraUtilitiesMicroblockIconsTest {
             .layers(Face.SOUTH).get(0);
         Layer item = ExtraUtilitiesMicroblockIcons.draw(0, leaves, Variant.PLAIN, -1, false).boxes().get(0)
             .layers(Face.SOUTH).get(0);
-        double light = MicroblockModels.SOUTH_LIGHT / 0.8;
-        assertThat(south.tint() >> 8 & 0xFF).isEqualTo((int) Math.round(0xAB * light));
-        assertThat(item.tint() >> 8 & 0xFF).isEqualTo((int) Math.round(0xB5 * light));
+        assertThat(south.tint() >> 8 & 0xFF).isEqualTo(0xAB);
+        assertThat(item.tint() >> 8 & 0xFF).isEqualTo(0xB5);
     }
 
     // ------------------------------------------------------------------ the captured picture wins when the pack has one
