@@ -290,7 +290,7 @@ configuration stays active. Colors in in-game formats use `&` codes.
 Some modded items draw their inventory model with client-side rendering code. A captured icon pack contains
 the PNGs drawn by a client and is distributed separately from the DiscordSync jar. Use a pack made for your
 server's modpack and version. DiscordSync manages the
-[GTNH 2.9.2 inventory icon pack](https://github.com/RobotHanzo/DiscordSync/releases/tag/gtnh-icons-2.9.2-r3) on GitHub for Minecraft 1.7.10
+[GTNH 2.9.2 inventory icon pack](https://github.com/RobotHanzo/DiscordSync/releases/tag/gtnh-icons-2.9.2-r6) on GitHub for Minecraft 1.7.10
 (the list of packs and their newest revisions is [`packs/inventory-icons.json`](packs/inventory-icons.json)).
 
 **Installing:** open **Textures** in the settings menu (`/discord config assets`) and click **Install inventory

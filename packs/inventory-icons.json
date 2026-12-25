@@ -22,6 +22,17 @@
       "size": 55347031,
       "notes": "Slims the pack down: facades, microblocks and GregTech machines that the mod can now draw itself (from the model or a recipe) are no longer stored as pictures. Needs DiscordSync 0.4.6 or newer.",
       "format": 2
+    },
+    {
+      "id": "gtnh-2.9.2",
+      "name": "GT New Horizons 2.9.2",
+      "minecraft": "1.7.10",
+      "revision": 6,
+      "url": "https://github.com/RobotHanzo/DiscordSync/releases/download/gtnh-icons-2.9.2-r6/inventory-icons.zip",
+      "sha256": "2f68368dec42c713adad599ba51b1642fdb0d18c86dfe3fa787dd8881f3135c7",
+      "size": 11649035,
+      "notes": "Much smaller: facades, microblocks and Tinkers' tools that the mod now draws itself are no longer stored as pictures, and a stack's own stored picture is used when there is one. Needs DiscordSync 0.4.7 or newer.",
+      "format": 3
     }
   ]
 }
